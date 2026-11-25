@@ -38,6 +38,12 @@
       const m = Object.assign({}, LOOKS[look % 10], LOOK_HAIR[Math.floor(look / 10) % 10], LOOK_PANTS[Math.floor(look / 100) % 10]);
       LOOK = Object.keys(m).length ? m : null; WKEY = (WEAR ? id : '') + '_' + look;
     }
+    function withWear(wear, look, draw) {
+      if (wear == null) return draw();
+      const w0 = WEAR, l0 = LOOK, k0 = WKEY;
+      setWear(wear, look);
+      try { return draw(); } finally { WEAR = w0; LOOK = l0; WKEY = k0; }
+    }
     function P(g, x, y, w, h, k) {
       let kk = k;
       if (HERO_ON) { const o = WEAR || (MAP && MAP.outfit ? MAP : null); if (o && o[kk]) kk = o[kk]; else if (LOOK && LOOK[kk]) kk = LOOK[kk]; if (MAP && !MAP.outfit && MAP[kk]) kk = MAP[kk]; } // 옷이 덮는 색은 옷이, 나머지(머리 · 옷이 안 덮는 바지)는 고른 모습이
@@ -1284,18 +1290,15 @@
     old.prop = old.hero = () => '';
     Old.prop = safe('prop', (id, gray) => PROP[id] ? img('prop_' + id + (gray ? 'g' : ''), 32, 32, PROP_NAME[id] + (gray ? ' (잠김)' : ''), g => { MAP = gray ? GRAY : null; try { PROP[id](g); } finally { MAP = null; } }) : null);
     // 주인공만 (22×34, 머리 삐침까지): wear 를 주면 그 옷을 입은 모습 (가게의 옷 그림), 안 주면 지금 입은 대로 (로드맵의 "지금 여기")
-    Old.hero = safe('hero', (wear, look) => {
-      const w0 = WEAR, l0 = LOOK, k0 = WKEY;
-      if (wear != null) setWear(wear, look);
-      try { return img('hero_' + WKEY, 22, 34, '나', g => { MAP = null; drawHero(g, 0, 3, 'open'); }); } finally { WEAR = w0; LOOK = l0; WKEY = k0; }
-    });
+    Old.hero = safe('hero', (wear, look) => withWear(wear, look,
+      () => img('hero_' + WKEY, 22, 34, '나', g => { MAP = null; drawHero(g, 0, 3, 'open'); })));
     Old.die = safe('die', v => { const k = Math.max(1, Math.min(6, Math.round(Number(v) || 1))); return img('die' + k, 16, 16, '주사위 ' + k, g => drawDie(g, k)); });
     Old.cup = safe('cup', () => img('cup', 32, 32, '주사위 컵', drawCup));
 
     // 2단계에서 다시 쓸 그리는 함수들
     window.PxArt = {
       COL, XC, GRAY, PHASES, HERO, mk, P, box, map, disc, line, dither, sparkle,
-      setMap: m => { MAP = m || null; }, setWear, wearKey: () => WKEY, PROP, LOOKS, LOOK_HAIR, LOOK_PANTS, WEARS,
+      setMap: m => { MAP = m || null; }, setWear, withWear, wearKey: () => WKEY, PROP, LOOKS, LOOK_HAIR, LOOK_PANTS, WEARS,
       asHero: fn => { const was = HERO_ON; HERO_ON = true; try { return fn(); } finally { HERO_ON = was; } }, // 주인공을 다른 곳(엔딩 그림)에서 그릴 때: 고른 모습 · 입은 옷의 색으로
       drawHero, drawHeroTop, drawHeroLegs, drawStatusWin, drawBenchBack, drawBenchSeat, drawLamp, lightPool,
       drawPigeon, drawTree, drawFlyers, drawCloud, drawSky, drawStars, drawMoon, drawStation, drawTower, drawFar,

@@ -642,7 +642,7 @@
           const said = m.htRead.lean, real = ht.real ? 1 : -1, r = { asset: 'hantang', name: '한탕바이오', said, real, right: said === real, by: 'study' };
           m.htRead = null; if (s.today) (s.today.reports || (s.today.reports = [])).push(r);
           ev(s, 'report_check', { list: [r] });
-          sys(s, '한탕바이오 리포트 ' + (r.right ? '맞음' : '틀림') + ': 지난 매집은 ' + (ht.real ? '진짜였습니다 (급등 뒤 털림)' : '가짜였습니다 (급등 없이 털림)') + '.', r.right ? 'good' : 'bad');
+          sys(s, '한탕바이오 — 알아낸 것 ' + (r.right ? '맞음' : '틀림') + ': 지난 매집은 ' + (ht.real ? '진짜였습니다 (급등 뒤 털림)' : '가짜였습니다 (급등 없이 털림)') + '.', r.right ? 'good' : 'bad');
         }
         if (m.hints) m.hints = m.hints.filter(h => h.kind !== 'ht'); // 이번 바퀴가 끝났다
         ht.phase = 'quiet'; ht.left = 5 + Math.floor(rnd(s) * 5);
@@ -795,6 +795,13 @@
     const one = (x, extra) => Object.assign({ type: x.def.id, name: x.def.name, icon: x.def.icon, kind: x.def.kind, sum: x.def.sum, head: x.def.head }, extra);
     return { season: sn, seasonName: SEASONS[sn], seasonLeft: left, nextSeason: SEASONS[(sn + 1) % 4], now: now ? one(now, { left: now.left, sleepPen: worldSleepPen(s) }) : null, next: nx ? one(nx, { acc: nx.acc, sure: !!nx.def.sure }) : null };
   }
+  function todayChange(s, id) {
+    const h = s.market.hist[id];
+    if (s.slot === 0 || !h?.length) return null;
+    const openIndex = h.length - 1 - Math.min(3, s.slot);
+    const base = h[Math.max(0, openIndex)];
+    return base > 0 ? { pct: s.market.px[id] / base - 1, fromOpen: openIndex >= 0 } : null;
+  }
   function todayNews(s) {
     return s.market.news.filter(n => n.day === s.day && (n.asset === 'coin' || visible(s, n.asset))).map(n => newsRow(s, n)); // 아직 못 보는 종목의 소식은 안 보인다 (달나라코인은 부르는 쪽이 가린다)
   }
@@ -927,12 +934,13 @@
       if (info.settle) { expense(s, HOMES[from].name + ' 고정비 (산 날만큼)', info.settle); s.stats.fixed += info.settle; }
       s.cash += info.refund - info.need; s.deposit = info.need; // 보증금: 살던 곳 것을 돌려받고 새로 건다 (순자산은 그대로)
     }
+    const stockOpened = to === 1 && !unlocked(s, 'stock');
     s.lease = info.lease; s.tier = to; s.movedDay = s.day; s.stats.maxTier = Math.max(s.stats.maxTier || 0, to);
-    ev(s, 'tier', { from, to, name: HOMES[to].name, unlock: HOMES[to].unlock, up: true, lease: info.lease, deposit: to >= 2 ? info.need : 0, refund: info.refund });
+    ev(s, 'tier', { from, to, name: HOMES[to].name, unlock: to === 1 && !stockOpened ? '' : HOMES[to].unlock, stockOpened, up: true, lease: info.lease, deposit: to >= 2 ? info.need : 0, refund: info.refund }); // stockOpened: 이번 이사로 주식 계좌가 처음 열렸다 (화면이 "주식 보기"로 이끈다)
     if (to >= 2 && !s.addr) { s.addr = 1; creditAdd(s, T.credit_addr, '주소가 생김', 'age'); }
     if (info.lease === 'jeonse') { s.stats.jeonse = 1; creditAdd(s, T.credit_contract, '전세 계약', 'mix'); }
     const wk = won(weekCost(s));
-    sys(s, to === 1 ? '찜질방 입장. 인류는 지붕을 발명했습니다. 하룻밤 ' + won(saunaCost(s)) + '씩 나갑니다. 폰으로 주식 계좌도 열었습니다 — 오른쪽 아래 "주식" 탭.'
+    sys(s, to === 1 ? '찜질방 입장. 인류는 지붕을 발명했습니다. 하룻밤 ' + won(saunaCost(s)) + '씩 나갑니다.'
       : to === 2 ? '고시원 입주. 예치금 ' + won(info.need) + '을 걸었습니다(나갈 때 돌려받음). 주소가 생겨 은행이 열렸고, 매주 일요일 밤 고정비 ' + wk + '이 나갑니다(끼니 포함).'
         : to === 3 ? '원룸 입주. 보증금 ' + won(info.need) + ' · 주 고정비 ' + wk + '(월세 포함). 코인과 부동산이 열렸습니다.'
           : '전세 계약. 보증금 ' + won(info.need) + '을 걸었고(나갈 때 돌려받음) 월세가 없어 주 고정비는 ' + wk + '입니다. 이제 가게를 차릴 수 있습니다.', 'good');
@@ -1427,7 +1435,7 @@
     { id: 'survive', title: '오늘을 버텨라', desc: '세 칸을 다 쓰고 "하루 마치기"로 밤을 넘긴다.', cur: s => (s.day > 1 ? 1 : 0), goal: () => 1, unit: '일',
       reward: s => qcash(s, T.q_survive_cash), rtext: s => won(qamt(s, T.q_survive_cash)) },
     { id: 'roof', title: '지붕 아래에서 자라', desc: '찜질방으로 옮긴다. 자고 나면 체력이 더 많이 돌아오고, 폰으로 주식 계좌를 연다.', cur: s => (s.tier >= 1 ? 1 : 0), goal: () => 1, unit: '', go: 'move',
-      reward: s => { s.hp = Math.min(hpMax(s), s.hp + 10); }, rtext: '체력 +10 · 편의점 · 주식 · 공부 열림' },
+      reward: s => { s.hp = Math.min(hpMax(s), s.hp + 10); }, rtext: '체력 +10' },
     // 주식 계좌가 열리자마자 주식 탭으로 이끈다 (2026-11-25 "주식이 처음 열리게 될 경우 바로 볼 수 있게끔 퀘스트 안내")
     { id: 'first_stock', title: '첫 주식을 사라', desc: '주식 계좌가 열렸다. 오른쪽 아래 "주식" 탭에서 종목을 눌러 한 주 이상(50,000원어치) 산다. 대장전자가 얌전하고, 튼튼은행은 일요일마다 배당을 준다.', cur: s => Math.min(s.stats.bought, 50000), goal: () => 50000, unit: '원', go: 'stock',
       skip: s => s.tier >= 3, reward: s => qcash(s, T.q_stock_cash), rtext: s => won(qamt(s, T.q_stock_cash)) },
@@ -1530,8 +1538,8 @@
       label: '퀘스트 현금 보상', value: () => '+' + perkPercent(T.perk_quest) + '%' },
     { id: 'legs', name: '발품', icon: 'rise', max: 2, desc: () => '집 · 사업 값 −' + pc(T.perk_legs),
       label: '집 · 사업 값', value: () => '−' + perkPercent(T.perk_legs) + '%' },
-    { id: 'sense', name: '눈치', icon: 'eye', max: 2, need: s => s.tier >= 2, desc: () => '리포트가 맞을 확률 +' + pc(T.perk_sense) + 'p',
-      label: '리포트가 맞을 확률', value: () => '+' + perkPercent(T.perk_sense) + '%p' },
+    { id: 'sense', name: '눈치', icon: 'eye', max: 2, need: s => s.tier >= 2, desc: () => '공부가 맞을 확률 +' + pc(T.perk_sense) + 'p',
+      label: '공부가 맞을 확률', value: () => '+' + perkPercent(T.perk_sense) + '%p' },
     { id: 'vip', name: '수수료 우대', icon: 'percent', max: 1, need: s => s.tier >= 2, desc: () => '매매 수수료 절반',
       label: '매매 수수료', value: () => '절반' },
     { id: 'tipster', name: '정보통', icon: 'news', max: 1, need: s => s.tier >= 2, desc: () => '아침마다 소식 하나의 진짜 방향을 귀띔받는다 (' + pc(T.perk_tip_acc) + ' 맞음)',
@@ -1590,8 +1598,6 @@
 
   // ── 돌발 사건: 아침에 가끔, 선택지 둘 ────────────────────────
   const heal = (s, n) => { s.hp = Math.min(hpMax(s), s.hp + n); }, hurt = (s, n) => { s.hp = Math.max(0, s.hp - n); };
-  const htText = h => (!h ? '' : h.stale ? '리포트 뒤에 거래량이 늘었습니다 (읽을 때는 조용했음)' : h.state === 'lean' ? (h.lean > 0 ? '이번 매집은 진짜 쪽으로 보입니다' : '이번 매집은 털고 끝날 쪽으로 보입니다') : h.state === 'quiet' ? '지금은 조용합니다' : '이미 움직였습니다');
-  const gmText = h => (!h ? '' : h.stale ? '리포트 뒤에 신작 발표가 났습니다 (읽을 때는 조용했음)' : h.state === 'lean' ? (h.lean > 0 ? '이번 신작은 흥행 쪽으로 보입니다' : '이번 신작은 혹평 쪽으로 보입니다') : '신작 소식이 없습니다');
   function openGap(s) { // 밤사이: 오늘 소식은 아침 장 전에 "믿을 만한 만큼" 먼저 값에 들어간다. 하루 3점을 지키려 차트의 어제 마지막 점을 옮긴다
     // gap 사건의 delta = 밤 정산의 순자산 → 아침 순자산 차이 (갭으로 청산되면 그것까지)
     const m = s.market, g = {}, w0 = worth(s), pct = {};
@@ -1775,7 +1781,7 @@
     { id: 'pump', name: '세력 탑승', hint: '한탕바이오로 이익을 낸다', icon: 'up', ok: s => (s.stats.htGain || 0) > 0 },
     { id: 'liq', name: '수업료', hint: '청산을 당한다', icon: 'skull', ok: s => s.stats.liq >= 1 },
     { id: 'lev3', name: '롱숏 달인', hint: '코인 포지션을 이익으로 3번 정리', icon: 'bolt', ok: s => (s.stats.levWins || 0) >= 3 },
-    { id: 'study7', name: '리포트 중독', hint: '공부를 7번 한다', icon: 'book', ok: s => s.studied >= 7 },
+    { id: 'study7', name: '공부 중독', hint: '공부를 7번 한다', icon: 'book', ok: s => s.studied >= 7 },
     { id: 'rent3', name: '고정비 개근', hint: '고정비를 3번 제때 낸다', icon: 'calendar', ok: s => s.rentPaid >= 3 },
     { id: 'late', name: '다음 주에 드릴게요', hint: '고정비를 한 번 밀린다', icon: 'warn', ok: s => (s.stats.missedTotal || 0) >= 1 },
     { id: 'evicted', name: '방 빼', hint: '쫓겨난다', icon: 'door', ok: s => (s.stats.evicted || 0) >= 1 },
@@ -1865,13 +1871,13 @@
         s.re = { idx: 1, trend: 0, left: 3, next: T.re_flat, hint: 0.5, last: 0, hist: [1] }; s.props = {}; s.know = s.studied || 0; s.items = {}; s.wear = ''; s.look = 0; s.ate = 0; s.sick = 0; s.hosp = 0;
         s.dream = 'family'; s.dreamSet = 1; s.beats = [];
         m.gm = { phase: 'quiet', left: 14 };
-        for (const a of ASSETS) if (m.px[a.id] == null) { m.px[a.id] = a.px; m.hist[a.id] = Array(20).fill(a.px); m.chg[a.id] = 0; s.hold[a.id] = { units: 0, cost: 0, min: 0 }; }
+        for (const a of ASSETS) if (m.px[a.id] == null) { m.px[a.id] = a.px; m.hist[a.id] = [a.px]; m.chg[a.id] = 0; s.hold[a.id] = { units: 0, cost: 0, min: 0 }; }
         if (s.loan && s.loan.rate == null) s.loan.rate = T.loan_rate;
       }
       if (s.v === 4) { // v4: 알바 넷 · 종목 여덟 · 세상 사건 · 신용 항목이 없던 때. 하던 판은 그대로, 새것은 처음 값으로
         s.v = 5;
         for (const j of JOBS) if (s.jobs[j.id] == null) s.jobs[j.id] = 0;
-        for (const a of ASSETS) if (m.px[a.id] == null) { m.px[a.id] = a.px; m.hist[a.id] = Array(20).fill(a.px); m.chg[a.id] = 0; s.hold[a.id] = { units: 0, cost: 0, min: 0 }; }
+        for (const a of ASSETS) if (m.px[a.id] == null) { m.px[a.id] = a.px; m.hist[a.id] = [a.px]; m.chg[a.id] = 0; s.hold[a.id] = { units: 0, cost: 0, min: 0 }; }
         m.world = [];
         const age = s.addr ? T.credit_addr : 0; // 신용 항목: 주소 몫은 거래 기간에, 나머지는 상환 이력에 (그동안의 내역은 없다)
         s.cr = { pay: (s.credit == null ? T.credit_start : s.credit) - T.credit_start - age, debt: 0, age, asset: 0, mix: 0 }; s.crLog = []; s.crStreak = 0; s.crWeeks = 0; s.crSpend = 0; s.spent = 0; s.clBoost = 0;
@@ -1963,13 +1969,13 @@
     setTune, HOMES, ASSETS, create, acts, canAct, doJob, doRest, doStudy, endDay, nextDay,
     buy, sell, levOpen, levClose, levValue, levLiq, move, moveInfo, buyHouse, worth, invested, holdValue, housePrice, weekOf, bill, riseIn,
     homePrice, homeInfo, buyHome, repay, loanView, bizView, bizUp, BIZ, scale, goalView, declareTop,
-    skill, skipMult, setInt, quitJob, INT, unlocked, todayNews, questView, rnd2, won, num, save, load, weekCost, week, notices, holdings, denView, denBet, denLeave, SHOCKS,
+    skill, skipMult, setInt, quitJob, INT, unlocked, todayNews, todayChange, questView, rnd2, won, num, save, load, weekCost, week, notices, holdings, denView, denBet, denLeave, SHOCKS,
     hpMax, mealCost, saunaCost, sleepGain, studyAcc, perk, pickPerk, offerView, perksView, xpView, PERKS,
-    eventView, choose, EVENTS, achList, codeOf, seedOf, dailySeed, resultCard, htText, accText,
+    eventView, choose, EVENTS, achList, codeOf, seedOf, dailySeed, resultCard, accText,
     htAlert: s => !!(s.market && s.market.htAlert === s.day), // 오늘 한탕바이오 거래량 알림이 떴나
     gmAlert: s => !!(s.market && s.market.gm && s.market.gm.phase === 'hype'), // 꿀잼게임즈 신작 출시를 기다리는 중인가
     // 2026-11-19: 체력 · 계약 · 신용 · 부동산 · 수량 매매 · 공부 성장 · 가게 · 꿈
-    LEASE, PROPS, FOODS, ITEMS, leaseOf, depositFor, condOf, restHp, visible, buyUnits, sellUnits, maxUnits, quote, knowView, knowLv, gmText, billName,
+    LEASE, PROPS, FOODS, ITEMS, leaseOf, depositFor, condOf, restHp, visible, buyUnits, sellUnits, maxUnits, quote, knowView, knowLv, billName,
     eat, buyItem, wear, setLook, shopView, creditView, creditGrade, borrow, repayCl, propView, buyProp, sellProp, setDream, dreamView, dreamList, weekIncome, topTier,
     // 2026-11-21: 알바 열 가지 · 세상 사건 · 종목 열여섯 · 신용 보고서
     JOBS, WORLD, SEASONS, GRADE_NAME, worldView, worldNow, worldNext, seasonOf, levId, levMax, jobMod,

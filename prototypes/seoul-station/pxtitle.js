@@ -440,8 +440,9 @@
       try { const r = fn.apply(this, arguments); if (r != null) return r; } catch (e) { if (window.console) console.warn('pxtitle', name, e); }
       return old[name] ? old[name].apply(this, arguments) : '';
     };
-    const wk = () => (A.wearKey ? A.wearKey() : ''); // 고른 모습 · 입은 옷이 바뀌면 다시 그린다 (2026-11-25 "처음 부분 후드색 변경이 안됨": 제목의 큰 그림이 한 번 그려진 채 남아 있었다)
-    Old.title = safe('title', () => img('title_' + wk(), '아침의 서울역 광장', drawTitle));
+    const wk = () => (A.wearKey ? A.wearKey() : ''); // 고른 모습 · 입은 옷이 바뀌면 다시 그린다 (2026-11-25 "처음 부분 후드색 변경이 안됨": 큰 그림이 한 번 그려진 채 남아 있었다)
+    Old.title = safe('title', (look = 0) => A.withWear('', look,
+      () => img('title_' + A.wearKey(), '아침의 서울역 광장', drawTitle)));
     Old.ending = safe('ending', kind => ENDING[kind] ? img('ending_' + kind + '_' + wk(), ENDING[kind][0], ENDING[kind][1]) : null);
     window.PxTitle = { drawTitle, drawTop, drawHome, drawHeroCheer, W, H }; // 견본 · 점검용
   } catch (e) {

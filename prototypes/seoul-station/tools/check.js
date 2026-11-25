@@ -282,17 +282,21 @@ const LINT = () => {
   if (!/21일째/.test(f42.hud) || /남은/.test(f42.hud)) forced.push('위쪽 띠에 "N일째"가 없거나 "남은"이 남아 있음: ' + f42.hud);
   { // 종목을 누르면 상세: 차트 + 수량(−10 · −1 · 직접 적기 · +1 · +10 · 25% · 50% · 최대 · 보유) + 사기 · 팔기. 버튼에 적힌 금액 = 실제로 오가는 돈
     await G(() => { const g = window.game; g.run('sel', 'daejang'); g.step(5); }); await shot('42b_stock_detail');
-    { // 차트에 마우스를 올리면 그때의 값 (2026-11-25 "그래프에 마우스 가져다 댈시 그때의 가격을 볼 수 있으면 함"): 세로선 · 점 · "N일 오전 뒤 52,300원 (지금보다 −1.2%)". 마우스를 떼면 사라진다
+    { // 차트에서 그때의 값 (2026-11-25 "그래프에 마우스 가져다 댈시 그때의 가격을 볼 수 있으면 함"): 마우스를 올리면 점과 "N일 오전 · 52,300원", 떼면 사라진다. 누르면 그 자리에 남고 ← → 로 한 칸씩 옮긴다
       const bx = await page.locator('#chart').boundingBox();
+      const tipOf = () => G(() => { const t = document.querySelector('.chart .price-tip'), m = document.querySelector('.chart .price-point'), c = document.getElementById('chart').getBoundingClientRect(), q = t && !t.hidden ? t.getBoundingClientRect() : null; return { t: t && !t.hidden ? t.textContent : '', mark: !!m && !m.hidden, inside: !!q && q.left >= c.left - 1 && q.right <= c.right + 1 && q.top >= c.top - 1 && q.bottom <= c.bottom + 1 }; });
       await page.mouse.move(bx.x + bx.width * 0.4, bx.y + bx.height * 0.5); await step(2);
-      const tip = await G(() => { const t = document.querySelector('.chart .ct'), c = document.getElementById('chart').getBoundingClientRect(), q = t && t.getBoundingClientRect(); return { t: t ? t.textContent : '', line: document.querySelectorAll('.chart .cx').length, inside: !!q && q.left >= c.left - 1 && q.right <= c.right + 1 && q.top >= c.top - 1 && q.bottom <= c.bottom + 1 }; });
-      await shot('42d_chart_hover');
-      if (!/^(시작 전|\d+일 (아침|오전 뒤|오후 뒤)) [0-9,]+원 \((지금보다 [+−]?[0-9.]+%|지금)\)$/.test(tip.t) || tip.line !== 2 || !tip.inside) forced.push('차트에 마우스를 올렸는데 그때의 값(세로선 · 점 · 값 딱지가 차트 안에)이 안 뜸: ' + JSON.stringify(tip));
-      await page.mouse.move(bx.x + bx.width - 90, bx.y + bx.height * 0.5); await step(2);
-      const last = await G(() => (document.querySelector('.chart .ct') || {}).textContent || '');
-      if (!/[0-9,]+원 \(/.test(last) || last === tip.t) forced.push('차트 위에서 마우스를 옮겼는데 값 딱지가 따라오지 않음: ' + tip.t + ' → ' + last);
+      const tip = await tipOf(); await shot('42d_chart_hover');
+      if (!/ · [0-9,]+원$/.test(tip.t) || !tip.mark || !tip.inside) forced.push('차트에 마우스를 올렸는데 그때의 값(점 · 값 딱지가 차트 안에)이 안 뜸: ' + JSON.stringify(tip));
+      await page.mouse.move(bx.x + bx.width - 120, bx.y + bx.height * 0.5); await step(2);
+      const last = await tipOf(); if (!last.t || last.t === tip.t) forced.push('차트 위에서 마우스를 옮겼는데 값 딱지가 따라오지 않음: ' + tip.t + ' → ' + last.t);
       await page.mouse.move(20, 20); await step(2);
-      if (await G(() => document.querySelectorAll('.chart .ct, .chart .cx').length)) forced.push('차트에서 마우스를 뗐는데 값 딱지가 남음'); }
+      const gone = await tipOf(); if (gone.t || gone.mark) forced.push('차트에서 마우스를 뗐는데 값 딱지가 남음: ' + JSON.stringify(gone));
+      await page.mouse.click(bx.x + bx.width * 0.4, bx.y + bx.height * 0.5); await step(2); const c0 = await tipOf(), page0 = await G(() => (document.querySelector('#today .jpg b') || {}).textContent || '');
+      await page.keyboard.press('ArrowRight'); await step(2); const c1 = await tipOf(), page1 = await G(() => (document.querySelector('#today .jpg b') || {}).textContent || '');
+      if (!c0.t || !c1.t || c0.t === c1.t) forced.push('차트를 누른 뒤 → 로 다음 칸의 값이 안 보임: ' + c0.t + ' → ' + c1.t);
+      if (page0 !== page1) forced.push('차트에서 → 를 눌렀는데 알바 카드가 넘어감: ' + page0 + ' → ' + page1);
+      await G(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); await page.mouse.move(20, 20); await step(2); }
     const d0 = await G(() => { const g = window.game, S = g.state.raw, R = window.Rules, q = id => document.querySelector('#board [data-do="qty"][data-arg="' + id + '"]'); return { qty: (document.getElementById('qty') || {}).value, steps: ['-10', '-1', '+1', '+10', 'q25', 'q50', 'max', 'all'].filter(id => !!q(id)).length, chart: !!document.getElementById('chart'), max: R.maxUnits(S, 'daejang'), buy: !!document.querySelector('#board [data-do="buyq"]'), sell: !!document.querySelector('#board [data-do="sellq"]') }; });
     if (d0.qty !== '1' || d0.steps !== 8 || !d0.chart || !d0.buy || !d0.sell || !(d0.max > 100)) forced.push('종목 상세에 차트 · 수량 고르기(여덟 버튼 + 적는 칸) · 사기 · 팔기가 없음: ' + JSON.stringify(d0));
     const d1 = await G(() => { const g = window.game, S = g.state.raw, R = window.Rules; g.run('qty', 'q25'); const q = Number(document.getElementById('qty').value), shown = Number(document.getElementById('buyamt').textContent.replace(/[^0-9]/g, '')), c0 = S.cash, u0 = S.hold.daejang.units; g.run('buyq'); g.step(5); return { q, want: Math.floor(R.maxUnits(Object.assign({}, S, { cash: c0 }), 'daejang') / 4), shown, paid: c0 - S.cash, got: S.hold.daejang.units - u0 }; });
@@ -327,6 +331,15 @@ const LINT = () => {
   await G(() => window.game.run('roadmap')); await step(20); await shot('44b_roadmap_modal_apt');
   if (!(await G(() => !!document.querySelector('#veil .rung.next [data-do="house"]') && /지금 사는 곳/.test(document.querySelector('#veil .rung.here').textContent)))) forced.push('전세의 로드맵 창에 "지금 사는 곳" · 아파트 사기 버튼이 없음');
   await G(() => window.game.press('Space')); await step(20);
+  // 주식 계좌가 열리는 이사(찜질방): 창에 "주식 보기" → 누르면 주식 탭(장 보기 · 종목마다 작은 차트)이 열리고 그 탭의 해금 표시가 사라진다 (공부 탭의 표시는 남는다). 아침 브리핑은 다음 날부터
+  await fresh();
+  await G(() => { const g = window.game, S = g.state.raw; S.cash = 200000; S.quest = 99; g.render(); g.run('move', '1'); g.step(40); });
+  { const v = await G(() => ({ modal: window.game.state.modal, btn: !!document.querySelector('#veil [data-do="stockopen"]'), t: (document.querySelector('#veil .win') || {}).textContent || '', marks: [...document.querySelectorAll('#board .tabs .newly-unlocked')].map(b => b.dataset.arg).join() })); await shot('05a_stock_opened');
+    if (v.modal !== 'tier' || !v.btn || !/주식 계좌/.test(v.t) || v.marks !== 'stock,info') forced.push('찜질방에 들어갔는데 "주식 보기"가 달린 창 · 새로 열린 탭(주식 · 공부)의 표시가 없음: ' + JSON.stringify(v));
+    await click('#veil [data-do="stockopen"]'); await step(20);
+    const a = await G(() => ({ modal: window.game.state.modal, tab: (document.querySelector('#board .tabs .on') || {}).dataset.arg, rows: document.querySelectorAll('#board .mlist .arow').length, sparks: document.querySelectorAll('#board .mlist .arow canvas.spark').length, marks: [...document.querySelectorAll('#board .tabs .newly-unlocked')].map(b => b.dataset.arg).join(), briefSeen: window.game.state.raw.briefDay === window.game.state.day }));
+    if (a.modal || a.tab !== 'stock' || a.rows !== 3 || a.sparks !== 3 || a.marks !== 'info' || !a.briefSeen) forced.push('"주식 보기"를 눌렀는데 주식 탭(장 보기 · 작은 차트 셋)이 안 열리거나 해금 표시 · 브리핑 날짜가 다름: ' + JSON.stringify(a));
+    await shot('05a_stock_first'); }
   // 도박장 다섯 판: 판돈 → 홀/짝 → 구름 → 결과 → (이기면 따블) → 다섯 판이면 합계를 보여 주고 닫힘
   await fresh();
   await G(() => { const g = window.game, S = g.state.raw; S.tier = 2; S.day = 9; S.movedDay = 8; S.cash = 2000000; S.quest = 99; S.offer = null; S.picks = 0; S.xp = 0; S.event = 'den'; g.render(); g.run('rest'); g.step(40); g.press('Digit1'); g.step(40); g.press('Space'); g.step(40); });
