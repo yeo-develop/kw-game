@@ -162,12 +162,13 @@ fs.mkdirSync(out, { recursive: true });
   const typeQty = async t => { await page.click('#qty'); await page.evaluate(() => document.getElementById('qty').select()); await page.keyboard.type(t, { delay: 60 }); await wait(150); }; // 칸을 눌러 전부 고른 뒤 실제 타자로 적는다
   await typeQty('7'); // 숫자 키가 오늘 칸의 카드(1 ~ 6)를 누르면 안 됨
   if ((await st()).modal || (await st()).slot !== 1) errs.push('수량 칸에 숫자를 적는데 오늘 칸의 카드가 눌림: ' + JSON.stringify(await st()));
-  { const q = await page.evaluate(() => { const S = window.game.state.raw, px = S.market.px.buldak, R = window.Rules; return { val: document.getElementById('qty').value, shown: document.getElementById('buyamt').textContent, max: R.maxUnits(S, 'buldak'), cash: S.cash, px }; });
+  { const q = await page.evaluate(() => { const S = window.game.state.raw, px = S.market.px.buldak, R = window.Rules; return { val: document.getElementById('qty').value, shown: document.getElementById('buyamt').textContent, max: R.maxUnits(S, 'buldak'), cash: S.cash, bought: S.stats.bought, px }; });
     if (q.val !== '7' || q.max < 7) errs.push('수량 칸에 7 을 적지 못함(또는 살 돈이 모자람): ' + JSON.stringify(q));
     await page.click('[data-do="buyq"]'); await wait(500); await clear(); // 칸에 적은 바로 뒤에 "사기": 누름이 씹히지 않아야 한다
-    const a = await page.evaluate(() => { const S = window.game.state.raw; return { units: S.hold.buldak.units, cash: S.cash }; });
+    const a = await page.evaluate(() => { const S = window.game.state.raw; return { units: S.hold.buldak.units, cash: S.cash, bought: S.stats.bought, quest: window.Rules.questView(S).id }; });
     if (a.units !== 7) errs.push('수량 칸에 7 을 적고 바로 "사기"를 눌렀는데 7주가 아님: ' + a.units);
-    if (q.cash - a.cash !== Number(q.shown.replace(/[^0-9]/g, ''))) errs.push('버튼에 적힌 금액과 실제로 나간 돈이 다름: ' + q.shown + ' ≠ ' + (q.cash - a.cash));
+    if (a.bought - q.bought !== Number(q.shown.replace(/[^0-9]/g, ''))) errs.push('버튼에 적힌 금액과 실제로 나간 돈이 다름: ' + q.shown + ' ≠ ' + (a.bought - q.bought)); // 나간 돈은 stats.bought 로 견준다 — 같은 누름에 "첫 주식을 사라" 퀘스트 보상이 들어와 현금 차이로는 못 견준다
+    if (a.quest === 'first_stock') errs.push('주식을 50,000원 넘게 샀는데 "첫 주식을 사라" 퀘스트가 끝나지 않음 (산 돈 ' + (a.bought - q.bought) + ')');
     log.push('주식: 화끈식품 7주 사기 ' + q.shown + '원 (한 주 ' + Math.round(q.px) + ')'); }
   await typeQty('3');
   await page.click('[data-do="sellq"]'); await wait(500); await clear();
@@ -240,22 +241,22 @@ fs.mkdirSync(out, { recursive: true });
   if (await page.evaluate(() => window.game.state.tut)) errs.push('안내를 끝냈는데 다음 판에 또 뜸');
   if (seed !== parseInt('00A5', 36)) errs.push('판 코드로 시작한 씨앗이 다름: ' + seed); log.push('판 코드 SS-00A5 → 씨앗 ' + seed);
   await clear();
-  await page.evaluate(() => { const S = window.game.state.raw; S.tier = 3; S.stats.maxTier = 3; S.cash = 50000000; window.game.render(); window.game.run('house'); }); await wait(600); // 원룸에서 현금으로 내 집
+  await page.evaluate(() => { const S = window.game.state.raw; S.tier = 4; S.stats.maxTier = 4; S.lease = 'jeonse'; S.deposit = window.CONFIG.jeonse_dep.value; S.est = {}; S.homeVal = 0; S.cash = 50000000; window.game.render(); window.game.run('house'); }); await wait(600); // 전세에서 아파트(첫 내 집 = 1막 끝)
   await page.keyboard.press('Space'); await wait(600); // 확인 창에서 Space 는 늘 "돌아가기"
-  if ((await st()).modal || (await st()).tier !== 3) errs.push('내 집 사는 창에서 Space 가 돌아가기가 아님');
+  if ((await st()).modal || (await st()).tier !== 4) errs.push('아파트를 사는 창에서 Space 가 돌아가기가 아님');
   await page.evaluate(() => window.game.run('house')); await wait(600);
   await page.keyboard.press('Enter'); await wait(150); // Enter 가 "한다" → 1막 끝 창. 뜨자마자의 연타로는 안 넘어간다
   for (let i = 0; i < 4; i++) { await page.keyboard.press('Space'); await wait(100); }
   if ((await st()).modal !== 'act1') errs.push('1막 끝 창이 뜨자마자 연타에 넘어감');
   await wait(900); await shot('rt14e_act1');
-  if ((await st()).modal !== 'act1' || (await st()).tier !== 4) errs.push('내 집을 샀는데 1막 끝 창이 안 뜸: ' + JSON.stringify(await st()));
+  if ((await st()).modal !== 'act1' || (await st()).tier !== 5) errs.push('첫 내 집(아파트)을 샀는데 1막 끝 창이 안 뜸: ' + JSON.stringify(await st()));
   const card = await page.evaluate(() => (document.querySelector('#veil .e-card pre') || {}).textContent || '');
   if (!/판 코드 SS-00A5/.test(card) || !/1막 끝/.test(card)) errs.push('1막 끝 결과 카드에 판 코드가 없음: ' + card);
   await page.click('#veil [data-do="copy"]'); await wait(400);
   if ((await st()).modal !== 'act1') errs.push('복사를 누르니 1막 끝 창이 닫힘');
   const homes = await page.evaluate(() => window.game.meta.homes); if (homes < 1) errs.push('내 집(1막 끝) 기록이 남지 않음');
   await wait(300); await page.click('#veil [data-do="ok"]'); await wait(700); await clear(); // "계속한다" → 판이 이어진다
-  if (await page.evaluate(() => window.game.scene) !== 'play' || (await st()).tier !== 4) errs.push('"계속한다" 뒤 판이 이어지지 않음');
+  if (await page.evaluate(() => window.game.scene) !== 'play' || (await st()).tier !== 5) errs.push('"계속한다" 뒤 판이 이어지지 않음');
   await page.click('#hud [data-do="quit"]'); await wait(500); await shot('rt14f_title_records');
   if (!/내 집 최단/.test(await page.textContent('#s-title .rec'))) errs.push('제목 화면 기록에 "내 집 최단"이 없음');
   await page.click('[data-do="new"]'); await wait(400); await page.click('[data-do="new"]'); await wait(700); await clear(); // 저장이 있어 두 번

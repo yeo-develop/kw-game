@@ -49,7 +49,7 @@ async function extras() {
     const r = await G(id => {
       const g = window.game, S = g.state.raw, st = window.__st;
       const late = ['cafe', 'tutor', 'driver', 'lecture', 'tv', 'advise'].indexOf(id) >= 0;
-      Object.assign(S, { tier: late ? 8 : 3, lease: late ? 'own' : 'rent', homeVal: late ? 8000000000 : 0, slot: late ? 2 : 0, quest: 99, offer: null, picks: 0, event: null, hp: 100, inten: {}, did: null }); S.market.world = []; g.render();
+      Object.assign(S, { tier: late ? 8 : 3, lease: late ? 'own' : 'rent', deposit: late ? 0 : 2000000, est: late ? { 6: 240000000, 7: 1000000000, 8: 3500000000 } : {}, homeVal: late ? 4740000000 : 0, slot: late ? 2 : 0, quest: 99, offer: null, picks: 0, event: null, hp: 100, inten: {}, did: null }); S.market.world = []; g.render();
       g.run('job', id); st(10); g.press('Space'); st(4);
       if (!g.mg) return '시작되지 않음 (창: ' + g.state.modal + ')';
       const hand = window.Minigames._hand(id, null, () => 0.5);
@@ -59,6 +59,10 @@ async function extras() {
     if (r) { errs.push(id + ': ' + r); continue; }
     await page.waitForTimeout(120);
     await page.screenshot({ path: path.join(sub('x'), 'mg_' + id + '.png') });
+    if (id === 'delivery') { // 배달의 끝: 길 끝의 집 앞에 도착 (2026-11-25 "허무하게 끝나는 느낌 … 집 도착하는걸로")
+      await G(() => { const g = window.game, hand = window.Minigames._hand('delivery', null, () => 0.5); for (let i = 0; i < 900 && g.mg && !g.mg.done && !g.mg._state.home; i++) { const code = hand(g.mg._state, 1 / 60); if (code) g.press(code); g.step(1); } g.step(16); });
+      await page.waitForTimeout(120); await page.screenshot({ path: path.join(sub('x'), 'mg_delivery_home.png') });
+    }
     await G(() => { const g = window.game; for (let i = 0; i < 900 && g.state.modal === 'mg' && !document.querySelector('.mg-res'); i++) g.step(1); window.__st(80); g.press('Space'); window.__st(30); window.__clear('Space'); });
   }
   await browser.close();

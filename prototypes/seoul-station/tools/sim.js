@@ -29,7 +29,7 @@ const HANDS = {
 // 하루: 아침에 사건 · 특성 → (칸마다) 키우기 · 집 사기 · 매매 → 칸 고르기 → 일요일이면 청구 현금 마련 → 하루 마치기
 function play(seed, bot) {
   const s = R.create(seed, 'bot'); R.setDream(s, bot.dream || 'family');
-  if (process.env.START) { const [t, c] = process.env.START.split(':').map(Number); s.tier = t; s.movedDay = 1; s.cash = c * M; s.quest = 9; s.stats.maxTier = t; s.lease = t >= 4 ? 'own' : t >= 2 ? 'rent' : ''; s.credit = 600; } // 중간 단계에서 바로 시작 (START=집단계:만원)
+  if (process.env.START) { const [t, c] = process.env.START.split(':').map(Number); s.tier = t; s.movedDay = 1; s.cash = c * M; s.quest = 9; s.stats.maxTier = t; s.lease = t >= R.OWN ? 'own' : t === 4 ? 'jeonse' : t >= 2 ? 'rent' : ''; if (t >= R.OWN) { s.est = {}; s.est[t] = R.homePrice(s, t); s.homeVal = s.est[t]; } s.credit = 600; } // 중간 단계에서 바로 시작 (START=집단계:만원)
   s.bot = { labor: [], reach: {}, bizAt: {}, worth: {}, rng: seed * 2654435761 % 4294967296, log: [], rests: 0, tier0: 0 }; // rng: 봇 손의 떨림 (게임 난수와 따로)
   if (bot.want != null) for (const j of R.JOBS) R.setInt(s, j.id, bot.want); // 강도 표: 늘 그 강도 (모자라면 acts 의 use 가 내려 줌)
   let guard = 0;
@@ -44,26 +44,25 @@ function play(seed, bot) {
     if (s.event) { const v = R.eventView(s); R.choose(s, s.event === 'den' ? 'b' : v.a.ok && v.a.cost <= s.cash * 0.05 ? 'a' : 'b'); continue; } // 돌발 사건: 현금의 5% 안이면 첫째, 아니면 둘째. 도박장은 안 간다
     if (s.den) { R.denLeave(s); continue; }
     if (s.offer) { R.pickPerk(s, (bot.prio || PRIO).find(id => s.offer.includes(id)) || s.offer.find(id => !(bot.avoid || []).includes(id)) || s.offer[0]); continue; }
-    // 셋방: 보증금이 되면 바로 올라간다 (stay: 고시원에 눌러앉기). 원룸은 전세 보증금 + 한 주 여유가 되면 전세로 (들어갈 때든, 살다가든)
-    if (s.tier < 3 && !(bot.stay && s.tier === 2 && !bot.stay(s))) {
-      const to = s.tier + 1, j = to === 3 ? R.moveInfo(s, 3, 'jeonse') : null, room = 2 * R.weekCost(s, to);
-      if (j && j.ok && s.cash - j.pay >= room) R.move(s, 3, 'jeonse');
-      else { const i = R.moveInfo(s, to); if (i.ok && (to < 2 || s.cash - i.pay >= (bot.reckless ? 0 : R.weekCost(s, to, i.lease) * 0.5))) R.move(s, to, i.lease); }
+    // 셋방(찜질방 · 고시원 · 원룸 · 전세): 보증금이 되면 바로 올라간다 — 옮긴 뒤 한 주 고정비의 절반은 남기고 (stay: 고시원에 눌러앉기)
+    if (s.tier < 4 && !(bot.stay && s.tier === 2 && !bot.stay(s))) {
+      const to = s.tier + 1, i = R.moveInfo(s, to);
+      if (i.ok && (to < 2 || s.cash - i.pay >= (bot.reckless ? 0 : R.weekCost(s, to) * 0.5))) R.move(s, to);
     }
-    if (s.tier === 3 && R.leaseOf(s) === 'rent' && !bot.noJeonse) { const j = R.moveInfo(s, 3, 'jeonse'); if (j.ok && s.cash - j.pay >= 2 * R.weekCost(s, 3, 'jeonse')) R.move(s, 3, 'jeonse'); }
     feed(s, bot); shop(s, bot);
     if (s.tier >= 8 && R.worth(s) >= T.top_worth) { raise(s, R.worth(s)); R.declareTop(s); break; }
     grow(s, bot);
     note(s);
     if (s.slot >= 3) {
       const b = R.bill(s);
+      if (bot.trade && bot.late) bot.trade(s); // 저녁에 알아낸 것은 그날 밤 장이 닫히기 전에 산다 (내일 아침이면 이미 값에 들어가 있다)
       if (b && b.inDays === 0) raise(s, b.amt + 3 * M); // 청구 현금 마련: 투자한 것을 판다
       R.endDay(s); continue;
     }
     if (bot.trade) bot.trade(s);
     const acts = R.acts(s), act = bot.pick ? bot.pick(s, acts) : bestJob(s, acts); s.bot.tier0 = s.tier; if (act.kind !== 'job') s.bot.rests++;
     if (process.env.TRACE) (s.bot.acts = s.bot.acts || []).push(act.id + '@' + Math.round(s.hp));
-    if (act.kind === 'job') { const k = bot.want != null ? act.use : act.push ? 0 : undefined; R.doJob(s, act.id, typeof bot.score === 'function' ? bot.score(s, k) : bot.score || 0.75, k); const e = k != null && s.ev.find(x => x.t === 'job'); if (e) { s.bot.jobs = (s.bot.jobs || 0) + 1; s.bot.miss = (s.bot.miss || 0) + (e.grade === 'miss'); s.bot.ksum = (s.bot.ksum || 0) + k; } } else if (act.kind === 'study') { if (!R.doStudy(s, studyPick(s, act))) R.doRest(s); } else R.doRest(s);
+    if (act.kind === 'job') { const k = bot.want != null ? act.use : act.push ? 0 : undefined; R.doJob(s, act.id, typeof bot.score === 'function' ? bot.score(s, k) : bot.score || 0.75, k); const e = k != null && s.ev.find(x => x.t === 'job'); if (e) { s.bot.jobs = (s.bot.jobs || 0) + 1; s.bot.miss = (s.bot.miss || 0) + (e.grade === 'miss'); s.bot.ksum = (s.bot.ksum || 0) + k; } } else if (act.kind === 'study') { if (!R.doStudy(s)) R.doRest(s); } else R.doRest(s);
     if (s.ev.some(e => e.t === 'sys' && /거래량/.test(e.text))) s.htSeen = s.day;
     s.ev.length = 0;
   }
@@ -83,10 +82,10 @@ function shop(s, bot) {
   if (!bot.noShop && s.cash > 5e9) for (const it of R.shopView(s).items) if (it.ok && it.cat === 'lux' && it.cost <= s.cash * 0.05) R.buyItem(s, it.id);
 }
 function note(s) { // 단계별 처음 닿은 날
-  for (let t = 4; t <= 9; t++) if (s.stats.maxTier >= t && !s.bot.reach[t]) s.bot.reach[t] = s.day;
+  for (let t = 2; t <= 9; t++) if (s.stats.maxTier >= t && !s.bot.reach[t]) s.bot.reach[t] = s.day;
   for (let b = 1; b <= 5; b++) if (s.biz >= b && !s.bot.bizAt[b]) s.bot.bizAt[b] = s.day;
   for (const w of WORTH) if (!s.bot.worth[w] && R.worth(s) >= w * M) s.bot.worth[w] = { day: s.day, tier: s.tier }; // 순자산 w 만 원에 처음 닿은 날 · 그때 사는 곳
-  if (s.bot.reach[4] && !s.bot.perksAt4) { s.bot.perksAt4 = Object.assign({}, s.perks); s.bot.lvAt4 = s.lv; } // 내 집을 산 날의 특성
+  if (s.bot.reach[4] && !s.bot.perksAt4) { s.bot.perksAt4 = Object.assign({}, s.perks); s.bot.lvAt4 = s.lv; } // 전세로 옮긴 날의 특성
 }
 const WORTH = [500, 900, 1500];
 function raise(s, amt) { // 현금이 amt 가 되도록 투자한 것을 판다 (작은 것부터가 아니라 그냥 다)
@@ -106,21 +105,18 @@ function grow(s, bot) {
     const v = R.bizView(s);
     if (bot.biz && v.next && s.tier >= v.next.needTier && s.cash + sellable(s) >= v.next.cost + reserve()) { raise(s, v.next.cost + reserve()); did = R.bizUp(s) || did; }
     const to = s.tier + 1;
-    if (to >= 4 && to <= 8) {
+    if (to >= R.OWN && to <= 8) { // 아파트(첫 내 집)부터 산다. 별장 · 호텔은 살던 집을 둔 채 더 산다 (남은 대출 keep 은 새 대출과 합쳐진다)
       const i = R.homeInfo(s, to);
-      if (to === 4) { const r = bot.reckless ? 0 : i.fixed; if (s.cash + sellable(s) >= i.full + r) { raise(s, i.full + r); did = R.buyHome(s, 4, 0) || did; } } // 내 집: 산 뒤 첫 주 관리비만 남기면 된다
-      else if (bot.reckless) { if (s.cash + sellable(s) >= i.down) { raise(s, i.down); did = R.buyHome(s, to, i.loanMax) || did; } }
+      if (bot.reckless) { if (s.cash + sellable(s) >= i.down) { raise(s, i.down); did = R.buyHome(s, to, i.loanMax) || did; } }
       else {
         // 조심: 빌리는 돈은 되도록 적게. 산 뒤에 현금 ≥ 한 주 원리금 × 3 (+ 바로 차릴 사업 값), 그리고 벌이가 한 주 (고정비 + 원리금)의 1.5배를 넘을 때만.
         // 벌이: 사업 값까지 쥐고 사면 바로 한 단계 키운 뒤의 벌이로, 아니면 지금 벌이로 본다
         const have = s.cash + sellable(s), k = loanK(i.rate), fixed = i.fixed, w = weekIncome(s) + R.weekIncome(s).total;
         const nb = R.bizView(s).next, withBiz = bot.biz && nb && nb.needTier === to ? nb.cost + 2 * R.weekCost(s, to) : 0;
         for (const extra of withBiz ? [withBiz, 0] : [0]) {
-          const L = Math.max(0, Math.ceil((i.full + extra - have) / (1 - 3 * k) / M) * M), inc = extra ? w * T.biz_mult : w;
-          if (L <= i.loanMax && inc >= 1.5 * (fixed + L * k)) { raise(s, i.full - L + 3 * L * k + extra); did = R.buyHome(s, to, L) || did; break; }
+          const L = Math.max(0, Math.ceil((i.full + extra - have + 3 * i.keep * k) / (1 - 3 * k) / M) * M), inc = extra ? w * T.biz_mult : w, all = i.keep + L; // all: 합친 대출 (산 뒤에 이것의 세 주치 원리금을 현금으로 쥔다)
+          if (L <= i.loanMax && inc >= 1.5 * (fixed + all * k)) { raise(s, i.full - L + 3 * all * k + extra); did = R.buyHome(s, to, L) || did; break; }
         }
-        // 대출로는 안 되지만 전세 보증금이 되면 전세로 (아파트 · 주택): 보증금 + 두 주 고정비를 쥐고서
-        if (!did && s.tier < to && i.leases.indexOf('jeonse') >= 0) { const j = R.homeInfo(s, to, 'jeonse'); if (have >= j.full + 2 * j.fixed && w >= 1.5 * j.fixed) { raise(s, j.full + 2 * j.fixed); did = R.buyHome(s, to, 0, 'jeonse') || did; } }
       }
     }
     // 상가: 다음 집 · 사업에 댈 돈을 빼고도 남으면 (값 + 두 주치 여유) 가장 싼 것부터
@@ -137,15 +133,6 @@ function trace(s) {
   console.log('day', s.day, R.HOMES[s.tier].name, R.BIZ[s.biz].name + (R.bizView(s).eff < s.biz ? '(반영 ' + R.bizView(s).eff + ')' : ''), 'cash', won(s.cash), 'worth', won(R.worth(s)), 'labor', won(s.last.labor), 'hp', Math.round(s.hp),
     (s.bot.acts || []).splice(0).join(' '), 'loan', l ? won(l.balance) + '/주 ' + won(l.weekly) : '-', b ? (b.paid ? '청구 ' + won(b.amt) : '못 냄' + (b.foreclosed ? ' 압류' : '')) : '', 'inv', won(R.invested(s)), (s.last.notes || []).map(n => n.text.slice(0, 24)).join('|'));
 }
-// 공부할 종목: 사람이 할 법하게. 오늘 한탕바이오 알림을 봤으면 그것 → 코인 포지션이 있으면 코인 → 든 주식 중 가장 큰 것 → 원룸부터는 코인 → 소식이 잦은 화끈식품
-function studyPick(s, act) {
-  const can = id => !act.assets || act.assets.some(a => a.id === id);
-  if (s.htSeen === s.day && can('hantang')) return 'hantang';
-  if (s.lev && can('coin')) return 'coin';
-  const held = R.ASSETS.filter(a => a.kind === 'stock' && a.id !== 'hantang' && s.hold[a.id].units > 0).sort((a, b) => R.holdValue(s, b.id) - R.holdValue(s, a.id))[0];
-  if (held) return held.id;
-  return can('coin') ? 'coin' : 'buldak';
-}
 const PRIO = ['hustle', 'legs', 'iron', 'sleep', 'tipster', 'sense', 'vip', 'thrift', 'quester', 'early', 'hands', 'streak', 'guts', 'lazy']; // 봇이 특성을 고르는 순서
 const bestJob = (s, acts) => { const j = acts.filter(a => a.kind === 'job' && a.ok).sort((a, b) => b.pay - a.pay)[0]; return j || acts.find(a => a.kind === 'rest'); };
 // 공부가 알바 한 칸보다 값질 때 저녁 칸을 공부에: 굴리는 현금의 절반 × 하루 2% > 알바 일당 − 그 칸에도 들어오는 자동 수입.
@@ -160,15 +147,15 @@ const bots = {
   // 일 + 사업 키우기 + 대장전자만 조금 (남는 현금의 10%). 대출은 산 뒤 한 주 (고정비 + 원리금)의 3배를 현금으로 쥐고서만
   biz: { biz: true, trade: s => { if (s.tier >= 2 && s.slot === 0 && s.hold.daejang.units === 0) { const spare = s.cash - 2 * ((R.bill(s) ? R.bill(s).amt : 0) + weekCostNow(s)); if (spare > 20 * M) R.buy(s, 'daejang', spare * 0.1); } } },
   // biz + 공부 따라 사기 (레버리지 없이 현금의 절반)
-  invest: { biz: true, pick: (s, acts) => studyWorth(s, acts) || bestJob(s, acts), trade: s => newsTrade(s, true, 1, SHARE) },
+  invest: { biz: true, late: true, pick: (s, acts) => studyWorth(s, acts) || bestJob(s, acts), trade: s => hintTrade(s, 1, SHARE) },
   // 되는 대로: 대출 최대, 여유 없이 키우고, 원룸부터 매일 아침 코인 5배에 현금 전부
   reckless: { biz: true, reckless: true, trade: s => { if (s.tier >= 3 && s.slot === 0 && !s.lev && s.cash > 30 * M) { const n = R.todayNews(s).find(x => x.asset === 'coin'); R.levOpen(s, n ? n.dir : (R.rnd2(s) < 0.5 ? 1 : -1), s.cash, 5); } else if (s.lev && s.slot === 2) R.levClose(s); } },
   // 사업 · 투자 없음 (집은 biz 와 같은 기준으로 산다)
   albaOnly: {},
   // 그룹(사업 3단계)부터는 미니게임을 안 하고 자동 수입 + 투자만 (하루 한 번 공부, 나머지는 쉬기)
-  owner: { biz: true, pick: (s, acts) => (R.bizView(s).eff >= 3 ? acts.find(a => a.kind === 'study' && a.ok) || acts.find(a => a.kind === 'rest') : studyWorth(s, acts) || bestJob(s, acts)), trade: s => newsTrade(s, true, 1, SHARE) },
+  owner: { biz: true, late: true, pick: (s, acts) => (R.bizView(s).eff >= 3 ? acts.find(a => a.kind === 'study' && a.ok) || acts.find(a => a.kind === 'rest') : studyWorth(s, acts) || bestJob(s, acts)), trade: s => hintTrade(s, 1, SHARE) },
   // 견주기용 (기본 표에는 안 나옴, BOTS=investDaily): invest 와 같되 고시원부터 매일 저녁 칸을 공부에
-  investDaily: { biz: true, pick: (s, acts) => (s.slot === 2 && acts.find(a => a.kind === 'study' && a.ok)) || bestJob(s, acts), trade: s => newsTrade(s, true, 1, 0.5) },
+  investDaily: { biz: true, late: true, pick: (s, acts) => (s.slot === 2 && acts.find(a => a.kind === 'study' && a.ok)) || bestJob(s, acts), trade: s => hintTrade(s, 1, 0.5) },
 };
 // 일꾼 (견주기용, WORK=1 표): 사람처럼 잘하는 손(미니게임 점수 0.88~0.96, 봇 자기 난수) · 투자 안 함 · 특성은 일중독 → 일머리 먼저.
 // perks: 'WH' 둘 다 노림 · 'W' 일중독만 · 'H' 일머리만 · '' 둘 다 안 고름. stay: 고시원에서 내 집 값 + 한 주 관리비를 모을 때까지 눌러앉음
@@ -178,7 +165,7 @@ function worker(perks, stay, score) {
   const want = ['workaholic', 'hustle'].filter(id => perks.includes(id === 'workaholic' ? 'W' : 'H'));
   const no = ['workaholic', 'hustle'].filter(id => !want.includes(id)).concat(INVEST_AUG);
   return { biz: true, score: score || hand(0.88, 0.96), prio: want.concat(PRIO.filter(id => !no.includes(id) && !want.includes(id))), avoid: no,
-    stay: stay ? s => s.cash >= T.price_home + T.week_home + T.gosiwon_week : null };
+    stay: stay ? s => s.cash >= T.jeonse_dep + T.jeonse_week + T.gosiwon_week : null };
 }
 // 강도 (견주기용, INT=1 표): biz 봇과 같되 늘 강도 k 를 고르고(체력이 모자라면 할 수 있는 가장 높은 강도), 손은 HANDS. 알바는 그 강도의 일당이 가장 큰 것
 for (const h in HANDS) for (let k = 0; k < 4; k++) bots['int_' + h + k] = { biz: true, want: k, trade: bots.biz.trade, score: (s, n) => hand(...HANDS[h].score[n])(s),
@@ -187,6 +174,21 @@ bots.mid1 = bots.int_mid1; bots.pro1 = bots.int_pro1;
 // 쉬지 않는 사람 (견주기용): 체력이 모자라도 가장 많이 주는 알바를 무리해서 한다 — 쓰러짐이 값을 치르게 하는지 본다
 bots.greedy = { biz: true, trade: bots.biz.trade, pick: (s, acts) => acts.filter(a => a.kind === 'job' && (a.ok || a.push)).sort((a, b) => b.pay - a.pay)[0] || acts.find(a => a.kind === 'rest') };
 for (const p of ['WH', 'W', 'H', '']) for (const st of [0, 1]) { bots['work' + p + (st ? 'Stay' : '')] = worker(p, st); bots['mid' + p + (st ? 'Stay' : '')] = worker(p, st, 0.75); }
+// 공부로 알아낸 것을 따라 사기 (2026-11-25: 공부 = 사흘 안에 날 소식 가운데 아무거나 하나의 방향): 알아낸 그 자리에서 사서 그 소식의 날 저녁까지 든다.
+// 오를 것으로 알아낸 주식은 사고, 더는 까닭이 없는 것은 판다. 코인은 알아낸 방향으로 걸고 그 소식이 지나면 정리. 알아낸 것이 없으면 남는 돈은 대장전자에
+function hintTrade(s, lev = 1, share = 0) {
+  if (!R.unlocked(s, 'stock') || s.tier < 2 || s.phase !== 'day') return;
+  const keep = (R.bill(s) ? R.bill(s).amt : 0) + weekCostNow(s) + 10 * M, hv = R.hintsView(s).filter(h => h.kind === 'news'), want = {};
+  for (const h of hv) if (h.asset !== 'coin' && h.asset !== 'doge') want[h.asset] = (want[h.asset] || 0) + h.dir;
+  for (const a of R.ASSETS) if (a.kind === 'stock' && a.id !== 'daejang' && s.hold[a.id].units > 0 && !(want[a.id] > 0)) R.sell(s, a.id, 1);
+  const ups = Object.keys(want).filter(id => want[id] > 0), fresh = ups.filter(id => s.hold[id].units === 0);
+  if (fresh.length && s.hold.daejang.units > 0 && !(want.daejang > 0)) R.sell(s, 'daejang', 1);
+  for (const id of fresh) if (s.cash > keep + 10 * M) R.buy(s, id, (s.cash - keep) * (share || 0.5));
+  const c = hv.find(h => h.asset === 'coin');
+  if (s.lev && !c) R.levClose(s);
+  if (s.tier >= 3 && R.unlocked(s, 'coin') && !s.lev && c && s.cash > keep + 30 * M) R.levOpen(s, c.dir, (s.cash - keep) * (share || 0.4), lev);
+  if (!ups.length && s.hold.daejang.units === 0 && s.cash > keep + 30 * M) R.buy(s, 'daejang', (s.cash - keep) * (share || 0.8));
+}
 function newsTrade(s, useReport, lev = 3, share = 0) {
   if (!R.unlocked(s, 'stock') || s.tier < 2) return;
   const keep = (R.bill(s) ? R.bill(s).amt : 0) + weekCostNow(s) + 10 * M;
@@ -212,7 +214,7 @@ if (process.env.WORK) {
   const band = a => { a = a.slice().sort((x, y) => x - y); return f(q(a, 0.1)) + '/' + f(q(a, 0.5)) + '/' + f(q(a, 0.9)) + ' (' + (a.reduce((x, y) => x + Math.min(y, DAYS + 1), 0) / a.length).toFixed(1) + ')'; }; // 괄호: 평균 (못 닿은 판은 DAYS+1)
   const list = (process.env.BOTS || 'workWH,workW,workH,work,workWHStay,workWStay,workHStay,workStay,midWH,midW,midH,mid,midWHStay,midStay').split(',');
   console.log('일꾼 표 (씨앗 ' + N + '개 · ' + DAYS + '일까지) — 날짜는 p10/중앙/p90');
-  console.log('봇'.padEnd(12) + '순자산500'.padEnd(19) + '900'.padEnd(19) + '1500'.padEnd(19) + '내 집'.padEnd(19) + '900 때 고시원 이하 · 내 집 때 일중독 % · 일머리 평균 · 둘 다 % · 내 집 때 레벨 중앙');
+  console.log('봇'.padEnd(12) + '순자산500'.padEnd(19) + '900'.padEnd(19) + '1500'.padEnd(19) + '전세'.padEnd(19) + '900 때 고시원 이하 · 전세 때 일중독 % · 일머리 평균 · 둘 다 % · 전세 때 레벨 중앙');
   for (const name of list) {
     const runs = [];
     for (let i = 1; i <= N; i++) runs.push(play(i * 7 + 1, bots[name]));
@@ -230,11 +232,11 @@ if (process.env.INT) {
   const q = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))], f = d => (d === Infinity ? '>' + DAYS : String(d));
   const band = a => { a = a.slice().sort((x, y) => x - y); return f(q(a, 0.1)) + '/' + f(q(a, 0.5)) + '/' + f(q(a, 0.9)) + ' ' + Math.round(a.filter(x => x < Infinity).length / a.length * 100) + '%'; };
   console.log('강도 표 (씨앗 ' + N + '개 · ' + DAYS + '일까지 · biz 봇 + 고른 강도) — 날짜는 p10/중앙/p90 · 닿은 판 %');
-  console.log('손 · 강도'.padEnd(14) + '내 집'.padEnd(19) + '아파트'.padEnd(19) + '엔딩'.padEnd(19) + '실수 % · 한 강도 평균 · 알바/판 · 끝 순자산 중앙');
+  console.log('손 · 강도'.padEnd(14) + '원룸'.padEnd(17) + '전세'.padEnd(17) + '아파트(1막)'.padEnd(17) + '주택'.padEnd(17) + '별장'.padEnd(17) + '호텔'.padEnd(17) + '엔딩'.padEnd(17) + '실수 % · 한 강도 평균 · 알바/판 · 끝 순자산 중앙');
   for (const h in HANDS) for (let k = 0; k < 4; k++) {
     const runs = []; for (let i = 1; i <= N; i++) runs.push(play(i * 7 + 1, bots['int_' + h + k]));
     const jobs = runs.reduce((a, s) => a + (s.bot.jobs || 0), 0), at = t => runs.map(s => s.bot.reach[t] || Infinity);
-    console.log((HANDS[h].name + ' · ' + R.INT[k]).padEnd(14) + [4, 5, 9].map(t => band(at(t)).padEnd(19)).join('') + (runs.reduce((a, s) => a + (s.bot.miss || 0), 0) / jobs * 100).toFixed(1) + '% · ' +
+    console.log((HANDS[h].name + ' · ' + R.INT[k]).padEnd(14) + [3, 4, 5, 6, 7, 8, 9].map(t => band(at(t)).padEnd(17)).join('') + (runs.reduce((a, s) => a + (s.bot.miss || 0), 0) / jobs * 100).toFixed(1) + '% · ' +
       (runs.reduce((a, s) => a + (s.bot.ksum || 0), 0) / jobs).toFixed(2) + ' · ' + (jobs / N).toFixed(0) + ' · ' + won(q(runs.map(s => R.worth(s)).sort((a, b) => a - b), 0.5)));
   }
   process.exit(0);
@@ -261,7 +263,7 @@ if (process.env.PRESS) {
 const names = (process.env.BOTS || 'biz,invest,reckless,albaOnly,owner').split(',');
 const q = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))];
 const fmt = d => (d === Infinity ? '>' + DAYS : String(d));
-const STAGES = [[4, '내 집'], [5, '아파트'], [6, '주택'], [7, '별장'], [8, '호텔'], [9, '엔딩']];
+const STAGES = [[2, '고시원'], [3, '원룸'], [4, '전세'], [5, '아파트(1막)'], [6, '주택'], [7, '별장'], [8, '호텔'], [9, '엔딩']];
 const out = {};
 const t0 = Date.now();
 for (const name of names) {
@@ -279,10 +281,10 @@ for (const name of names) {
   out[name] = row;
 }
 console.log('긴 판 표 (씨앗 ' + N + '개 · ' + DAYS + '일까지) — 단계마다 처음 닿은 날 p10 / 중앙 / p90, 닿은 판 %');
-console.log('봇'.padEnd(12) + STAGES.map(([, n]) => n.padEnd(19)).join('') + '압류 겪은 판 · 판당 압류 · 청산/판 · 최고 단계 평균 · 사업 평균 · 끝 순자산 중앙 · 투자 손익/판 · 공부/판');
+console.log('봇'.padEnd(12) + STAGES.map(([, n]) => n.padEnd(17 - Math.round([...n].filter(ch => ch.charCodeAt(0) > 0x2e7f).length / 2))).join('') + '압류 겪은 판 · 판당 압류 · 청산/판 · 최고 단계 평균 · 사업 평균 · 끝 순자산 중앙 · 투자 손익/판 · 공부/판');
 for (const name of names) {
   const r = out[name];
-  console.log(name.padEnd(12) + STAGES.map(([t]) => { const x = r.st[t]; return (fmt(x.p10) + '/' + fmt(x.p50) + '/' + fmt(x.p90) + ' ' + Math.round(x.pct * 100) + '%').padEnd(20); }).join('') +
+  console.log(name.padEnd(12) + STAGES.map(([t]) => { const x = r.st[t]; return (fmt(x.p10) + '/' + fmt(x.p50) + '/' + fmt(x.p90) + ' ' + Math.round(x.pct * 100) + '%').padEnd(17); }).join('') +
     Math.round(r.fore * 100) + '% · ' + r.foreN.toFixed(2) + ' · ' + r.liq.toFixed(2) + ' · ' + r.maxTier.toFixed(2) + ' · ' + r.biz.toFixed(2) + ' · ' + won(q(r.worth, 0.5)) + ' · ' + won(r.trade) + ' · ' + r.study.toFixed(1));
 }
 console.log('봇'.padEnd(12) + '끝 신용등급 · 상가 수 · 쓰러짐/판 · 쫓겨남/판 · 전세 쓴 판 · 사 먹기/판 · 임대수익/판 · 마이너스 통장으로 빌린 돈/판 · 연체/판');

@@ -13,6 +13,7 @@ fs.mkdirSync(out, { recursive: true });
   const errs = [];
   const fresh = async () => { // 새 판을 열고 소개 창을 닫은 쪽 (소개 창은 0.6초 동안 누름을 받지 않는다)
     const pg = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await pg.addInitScript(require('./own')); // 판 상태를 만들어 넣을 때 쓰는 window.__live
     pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     pg.on('pageerror', e => errs.push(e.message));
     await pg.goto('file://' + path.join(dir, 'index.html') + '?manual=1&scene=play&seed=5');
@@ -32,7 +33,7 @@ fs.mkdirSync(out, { recursive: true });
   const step = n => page.evaluate(n => window.game.step(n), n);
   const report = {};
   // 판(오른쪽 아래)의 일곱 탭 + 주식의 세 화면을 글이 가장 많은 상태로 열어, 칸 밖으로 나가거나 · 말줄임 없이 잘리거나 · 옆 칸과 겹치는 글이 없는지 본다.
-  // A = 원룸(종목 일곱을 전부 들고, 소식 여섯 건 + 속보 경보, 리포트 세 줄, 큰 숫자) · B = 호텔(상가 다섯 — 하나는 공실, 주담대 + 마이너스 통장, 물건 전부)
+  // A = 원룸(종목 아홉을 전부 들고, 소식 여섯 건 + 예고 셋 + 속보 경보, 알아낸 것 여덟 줄, 큰 숫자) · B = 호텔(집 셋 · 상가 다섯 — 하나는 공실, 주담대 + 마이너스 통장, 물건 전부, 알아낸 것이 칸을 넘칠 만큼)
   const SCAN = () => {
     const bad = [], cut = [], B = document.getElementById('board'), P = B.getBoundingClientRect(), St = document.getElementById('quest').getBoundingClientRect();
     const lab = e => ((e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 22) || e.className || e.tagName);
@@ -60,26 +61,32 @@ fs.mkdirSync(out, { recursive: true });
     S.event = null; S.offer = null; S.picks = 0; S.combo = 7; S.buff = { nextJob: 1.5 }; S.quest = 99; S.movedDay = 2; S.hp = 100; S.slot = 1;
     S.perks = { iron: 3, sleep: 3, hustle: 3, hands: 2, lazy: 2, streak: 2, thrift: 2, early: 2, quester: 1, legs: 2, sense: 2, vip: 1, tipster: 1, guts: 1 };
     if (which === 'A') {
-      S.tier = 3; S.lease = 'rent'; S.deposit = 2000000; S.cash = 123456789; S.day = 13; S.arrears = 1495000; S.know = 20; S.credit = 655; S.cl = 1650000;
-      const mk = (id, asset, dir, src, head) => ({ id, day: S.day, asset, dir, src, truth: true, mag: 0.1, head });
+      window.__live(S, 3); S.cash = 123456789; S.day = 13; S.arrears = 1495000; S.know = 20; S.credit = 655; S.cl = 1650000;
+      const mk = (id, asset, dir, src, head, d, pub) => ({ id, day: S.day + (d || 0), pub: S.day + (pub == null ? d || 0 : pub), asset, dir, src, truth: true, mag: 0.1, head, priced: 1 });
       S.market.news = [mk(901, 'buldak', -1, 'official', '화끈식품 대주주 지분 매각설'), mk(902, 'daejang', 1, 'article', '대장전자, 대형 공급 계약'), mk(903, 'coin', 1, 'rumor', '달나라코인, 대형 거래소 상장설'),
-        mk(904, 'battery', 1, 'article', R.HEAD && R.HEAD.battery ? R.HEAD.battery[1][0] : '번쩍배터리, 전고체 시제품 공개'), mk(905, 'bank', -1, 'official', '튼튼은행, 충당금 크게 쌓는다'), mk(906, 'build', 1, 'rumor', '뚝딱건설, 재개발 대단지 수주설')]; // 하루에 많아야 종목마다 하나 = 여섯 건
+        mk(904, 'battery', 1, 'article', R.HEAD && R.HEAD.battery ? R.HEAD.battery[1][0] : '번쩍배터리, 전고체 시제품 공개'), mk(905, 'bank', -1, 'official', '튼튼은행, 충당금 크게 쌓는다'), mk(906, 'build', 1, 'rumor', '뚝딱건설, 재개발 대단지 수주설'),
+        mk(907, 'battery', -1, 'official', '번쩍배터리, 대규모 유상증자 결정', 1, 0), mk(908, 'bank', 1, 'article', '튼튼은행, 사상 최대 분기 이익 전망', 2, 0), mk(909, 'build', -1, 'rumor', '뚝딱건설, 현장 사고로 공사 중단설', 3, 0), mk(910, 'daejang', 1, 'official', '대장전자, 자사주 대량 소각 결정', 2)]; // 오늘 여섯 건(하루에 많아야 종목마다 하나) + 며칠 먼저 뜬 예고 셋 + 아직 안 뜬 것 하나
       S.market.shocks = S.market.shocks.filter(x => x.id !== 990).concat([{ id: 990, day: S.day, slot: 2, asset: 'daejang', pct: -0.12, head: '대장전자 공장 정전' }]); // 공부 5단계의 속보 경보 한 줄 (하루에 속보는 많아야 하나)
-      S.market.brief = { day: S.day, madeOn: S.day - 1, assets: ['buldak', 'daejang', 'coin'], items: [{ nid: 901, asset: 'buldak', dir: 1 }, { nid: 902, asset: 'daejang', dir: -1 }, { nid: 903, asset: 'coin', dir: 1 }], ht: null };
-      S.market.intel = { day: S.day + 1, madeOn: S.day, assets: ['buldak', 'hantang', 'game'], items: [{ nid: 1, asset: 'buldak', dir: 1 }], ht: { state: 'lean', lean: -1 }, gm: { state: 'lean', lean: 1 } }; // 리포트: 공부 두 종목 + 귀띔 하나. 가장 긴 글은 한탕바이오 · 꿀잼게임즈의 기울기
+      S.market.ht = { phase: 'gather', left: 2, real: true, hint: 0.3, from: 2901 }; S.market.gm = Object.assign({}, S.market.gm, { phase: 'hype', left: 2, from: 25001 });
+      S.market.hints = [[901, 'buldak', 1, 0, 'study'], [902, 'daejang', -1, 0, 'study'], [903, 'coin', 1, 0, 'tip'], [907, 'battery', 1, 1, 'study'], [908, 'bank', -1, 2, 'chat'], [910, 'daejang', 1, 2, 'study']].map(x => ({ kind: 'news', nid: x[0], asset: x[1], dir: x[2], day: S.day + x[3], by: x[4], made: S.day - 1 }))
+        .concat([{ kind: 'ht', asset: 'hantang', dir: -1, from: 2901, by: 'study', made: S.day }, { kind: 'gm', asset: 'game', dir: 1, from: 25001, by: 'chat', made: S.day }]); // 알아낸 것: 오늘 셋 + 다가올 셋(하나는 아직 안 뜬 소식) + 매집 · 신작 = 공부 탭의 줄이 가장 많을 때 (공부 · 귀띔 · 리딩방)
       for (const id of ['daejang', 'bank', 'buldak', 'battery', 'hantang', 'game', 'build', 'etf', 'gold']) { const u = id === 'hantang' ? 30000 : 12345; S.hold[id] = { units: u, cost: Math.round(u * S.market.px[id] * 1.31), min: u }; }
       S.market.world = [{ id: 9701, type: 'flu', day: S.day - 1, days: 3, warn: false, truth: true, done: 1 }, { id: 9702, type: 'holiday', day: S.day + 1, days: 2, warn: true, truth: true, told: 1, pre: 1 }]; // 2026-11-21: 오늘의 세상 사건(이름이 가장 긴 재난) + 내일 예보 — 오늘 칸 머리줄의 칩 둘 · 뉴스 탭의 두 줄
       S.crLog = [7, 14, 21, 28, 35, 42, 49].map((d, i) => ({ day: d, n: i % 3 === 2 ? -150 : 15, why: i % 3 === 2 ? '통장을 한도 가까이 씀' : '정산을 12번 연속 제때 냄', cat: 'pay' })); S.cr = { pay: -150, debt: -40, age: 130, asset: 200, mix: 120 }; S.crStreak = 12; S.crWeeks = 24; S.rentPaid = 24; S.addr = 1;
-      S.market.px.hantang = 3894.4; S.market.ht = { phase: 'pump', left: 2, real: true }; S.market.gm = Object.assign({}, S.market.gm, { phase: 'hype', left: 2 });
+      S.market.px.hantang = 3894.4;
     } else {
-      S.tier = 8; S.lease = 'own'; S.deposit = 0; S.cash = 98765432100; S.day = 153; S.arrears = 0; S.know = 20; S.credit = 915; S.cl = 2450000000; S.biz = 5; S.homeVal = 6800000000;
+      S.cash = 98765432100; S.day = 153; S.arrears = 0; S.know = 20; S.credit = 915; S.cl = 2450000000; S.biz = 5;
       S.re = Object.assign({}, S.re, { idx: 1.934, last: -0.021, hint: 0.7, hist: [1, 1.04, 1.1, 1.08, 1.21, 1.3, 1.28, 1.41, 1.52, 1.6, 1.71, 1.69, 1.8, 1.88, 1.97, 1.934] });
+      window.__live(S, 8); // 주택 + 별장 + 호텔 (시세가 1.934배일 때의 값)
       S.loan = { balance: 2160000000, orig: 2700000000, day: 150, rate: 0.0288 };
       S.props = {}; for (const p of R.PROPS) S.props[p.id] = { cost: 1234567000, day: 100, vacant: p.id === 'office' ? 2 : 0 };
       S.items = {}; for (const it of R.ITEMS) S.items[it.id] = 1; S.wear = 'gold'; S.ate = 0;
       for (const a of R.ASSETS) if (a.kind === 'stock') S.hold[a.id] = { units: 99999, cost: 99999 * S.market.px[a.id] * 1.31, min: 99999 }; // 2026-11-21: 종목 열넷을 전부 (장 보기 · 내 보유의 세 줄 칸)
       S.lev = { dir: -1, lev: 3, put: 2400000000, margin: 2400000000, entry: S.market.px.doge, day: S.day, id: 'doge' };
-      S.market.news = ['buldak', 'daejang', 'coin', 'battery', 'bank', 'build', 'air', 'energy', 'insure', 'defense', 'doge'].map((asset, i) => ({ id: 930 + i, day: S.day, asset, dir: i % 2 ? 1 : -1, src: ['official', 'article', 'rumor'][i % 3], truth: true, mag: 0.1, pre: 0.03, head: (R.ASSETS.find(a => a.id === asset) || {}).name + ', 하루 만에 사상 최대 규모 계약 체결설' })); // 소식이 가장 많은 날 (열한 건)
+      S.market.news = ['buldak', 'daejang', 'coin', 'battery', 'bank', 'build', 'air', 'energy', 'insure', 'defense', 'doge'].map((asset, i) => ({ id: 930 + i, day: S.day, asset, dir: i % 2 ? 1 : -1, src: ['official', 'article', 'rumor'][i % 3], truth: true, mag: 0.1, pre: 0.03, head: (R.ASSETS.find(a => a.id === asset) || {}).name + ', 하루 만에 사상 최대 규모 계약 체결설' })) // 소식이 가장 많은 날 (열한 건)
+        .concat(['insure', 'defense', 'air', 'energy', 'game', 'gold'].map((asset, i) => ({ id: 950 + i, day: S.day + 1 + (i % 3), pub: S.day - (i % 2), asset, dir: i % 2 ? 1 : -1, src: ['official', 'article', 'rumor'][i % 3], truth: true, mag: 0.1, pre: 0.03, priced: 1, head: (R.ASSETS.find(a => a.id === asset) || {}).name + ', 다음 분기 실적 전망을 크게 올려 잡았다는 관측' }))); // + 예고 여섯 (브리핑의 "다가오는 소식"이 넘칠 만큼)
+      S.market.ht = { phase: 'gather', left: 2, real: true, hint: 0.3, from: 2901 }; S.market.gm = Object.assign({}, S.market.gm, { phase: 'hype', left: 2, from: 25001 });
+      S.market.hints = S.market.news.slice(0, 14).map((n, i) => ({ kind: 'news', nid: n.id, asset: n.asset, dir: i % 2 ? 1 : -1, day: n.day, by: ['study', 'tip', 'chat'][i % 3], made: S.day - 1 })).concat([{ kind: 'ht', asset: 'hantang', dir: 1, from: 2901, by: 'study', made: S.day }, { kind: 'gm', asset: 'game', dir: -1, from: 25001, by: 'study', made: S.day }]); // 알아낸 것 열여섯 — 공부 탭의 칸을 넘친다 ("외 N건")
       S.market.world = [{ id: 9703, type: 'ease', day: S.day, days: 1, warn: false, truth: true, done: 1 }, { id: 9704, type: 'holiday', day: S.day + 1, days: 2, warn: true, truth: true, told: 1, pre: 1 }];
       S.crLog = [7, 14, 21, 28, 35, 42, 49].map((d, i) => ({ day: 100 + d, n: i % 3 === 2 ? -150 : 15, why: i % 3 === 2 ? '통장을 한도 가까이 씀' : '정산을 12번 연속 제때 냄', cat: 'pay' })); S.cr = { pay: 300, debt: -40, age: 130, asset: 225, mix: 290 }; S.crStreak = 12; S.crWeeks = 24; S.rentPaid = 24; S.addr = 1; S.title = '재계 인사';
       S.inten = {}; for (const j of R.JOBS) S.inten[j.id] = 3; for (const id in S.jobs) S.jobs[id] = 99;
@@ -114,7 +121,9 @@ fs.mkdirSync(out, { recursive: true });
     }
     return [...new Set(bad)];
   };
-  const wins = [['A', 'win-credit-A', g => g.run('credit')], ['B', 'win-credit-B', g => g.run('credit')], ['B', 'win-study', g => g.run('study')], ['B', 'win-achs', g => g.run('achs')],
+  const wins = [['A', 'win-credit-A', g => g.run('credit')], ['B', 'win-credit-B', g => g.run('credit')], ['B', 'win-study', g => { g.state.raw.market.hints = []; g.state.raw.market.studyDay = 0; g.state.raw.studied = 0; g.run('study'); }], ['B', 'win-achs', g => g.run('achs')],
+    ['A', 'win-brief-A', g => g.run('brief')], ['B', 'win-brief-B', g => g.run('brief')], // 아침 브리핑: 소식 · 예고 · 시세가 가장 많은 날
+    ['B', 'win-roadmap-B', g => g.run('roadmap')], ['B', 'win-buy-hotel', g => { const S = g.state.raw; window.__live(S, 7); S.cash = 98765432100; g.render(); g.run('house'); }], // 집 더 사기(별장 → 호텔): 가장 긴 숫자 · 남은 대출과 합치는 줄
     ['B', 'win-world', g => { const S = g.state.raw, R = window.Rules; S.ev.push({ t: 'world', type: 'quake', name: '부동산 규제 완화', icon: 'quake', kind: '재난', head: '중앙은행이 기준금리를 올렸습니다 그리고 새벽에 지진이 났습니다', sum: '편의점 · 카페 일당 −15% · 배달 +20% · 고시원 아래는 밤 회복 −5', days: 3, moved: R.ASSETS.map(a => ({ id: a.id, name: a.name, pct: -0.155 })), re: -0.0296, hp: -6, cost: 987654321000, owe: 123456789000, warn: false }); g.run('wear', S.wear); }]];
   for (const [which, name, open] of wins) {
     await page.evaluate(([w, fn]) => { const g = window.game; for (let i = 0; i < 6 && g.state.modal; i++) { g.press('Space'); g.step(40); } (0, eval)('(' + w + ')')(fn.which); g.state.raw.slot = 1; g.render(); (0, eval)('(' + fn.open + ')')(g); }, [WORST.toString(), { which, open: open.toString() }]);
@@ -146,16 +155,16 @@ fs.mkdirSync(out, { recursive: true });
     return { modal: g.state.modal, rows, next, event: !!S.event };
   });
   await page3.waitForTimeout(400); await page3.screenshot({ path: path.join(out, 'quest-two.png') }); // 창 · 알림이 나타나는 움직임이 끝난 뒤에 찍음
-  if (pops.morning.modal !== 'quest' || pops.morning.rows !== 2 || pops.morning.next !== '든든하게 먹어라') pops.bad.push('두 퀘스트가 한 장에 안 모임: ' + JSON.stringify(pops.morning));
+  if (pops.morning.modal !== 'quest' || pops.morning.rows !== 2 || pops.morning.next !== '첫 주식을 사라') pops.bad.push('두 퀘스트가 한 장에 안 모임: ' + JSON.stringify(pops.morning));
   if (pops.morning.event) pops.bad.push('퀘스트가 끝난 아침에 돌발 사건이 겹침');
-  pops.after = await page3.evaluate(() => { const g = window.game; g.press('Space'); g.step(60); const m = g.state.modal; if (m === 'perk') { window.__confirmFirstPerk(); g.step(60); } return { then: m, last: g.state.modal }; });
-  if (pops.after.then === 'quest' || pops.after.last) pops.bad.push('퀘스트 창 뒤에 창이 더 남음: ' + JSON.stringify(pops.after));
-  pops.skip = await page3.evaluate(() => { // 원룸에 늦게 들어간 날: 때가 지나 건너뛴 것 둘(수익 실현 · 세력) + 끝난 것 둘(신용 500점 · 원룸) → 한 장
-    const g = window.game, S = g.state.raw; S.quest = 7; S.tier = 3; S.lease = 'rent'; S.deposit = 2000000; S.credit = 520; S.cash = 3000000; /* 내 집 값에 한참 못 미치는 돈: 전세 · 레버리지 퀘스트가 건너뛰어지지 않게 */ S.day = 23; S.movedDay = 22; S.slot = 0; S.hp = 50; S.offer = null; S.picks = 0; S.event = null; S.xp = 0; g.render(); g.run('rest'); g.step(60);
+  pops.after = await page3.evaluate(() => { const g = window.game, seen = []; g.press('Space'); g.step(60); for (let i = 0; i < 4 && g.state.modal; i++) { const m = g.state.modal; seen.push(m); if (m === 'perk') window.__confirmFirstPerk(); else g.press('Space'); g.step(60); } return { seen, last: g.state.modal }; });
+  if (pops.after.seen.indexOf('quest') >= 0 || pops.after.seen.filter(m => m === 'brief').length !== 1 || pops.after.seen.some(m => m !== 'brief' && m !== 'perk') || pops.after.last) pops.bad.push('퀘스트 창 뒤에는 아침 브리핑 한 장(과 특성 고르기)만 와야 함: ' + JSON.stringify(pops.after)); // 주식 계좌가 열린 다음 날부터 아침 브리핑 (2026-11-25)
+  pops.skip = await page3.evaluate(() => { // 원룸에 늦게 들어간 날: 때가 지나 건너뛴 것 둘(수익 실현 · 세력) + 끝난 것 둘(공부 · 원룸) → 한 장
+    const g = window.game, S = g.state.raw; S.quest = window.Rules.QUESTS.indexOf('study'); S.studied = 1; S.qdone = []; window.__live(S, 3); S.credit = 520; S.cash = 3000000; /* 전세 보증금에 못 미치는 돈: 레버리지 퀘스트가 건너뛰어지지 않게 */ S.day = 23; S.movedDay = 22; S.slot = 0; S.hp = 50; S.offer = null; S.picks = 0; S.event = null; S.xp = 0; g.render(); g.run('rest'); g.step(60);
     return { modal: g.state.modal, done: document.querySelectorAll('.qdone > div:not(.off)').length, off: document.querySelectorAll('.qdone > .off').length, next: (document.querySelector('.nextbox b') || {}).textContent || '' };
   });
   await page3.waitForTimeout(400); await page3.screenshot({ path: path.join(out, 'quest-skip.png') });
-  if (pops.skip.modal !== 'quest' || pops.skip.done !== 2 || pops.skip.off !== 2 || pops.skip.next !== '전세로 갈아타라') pops.bad.push('건너뛴 퀘스트가 창에 안 적힘: ' + JSON.stringify(pops.skip));
+  if (pops.skip.modal !== 'quest' || pops.skip.done !== 2 || pops.skip.off !== 2 || pops.skip.next !== '레버리지를 다뤄라') pops.bad.push('건너뛴 퀘스트가 창에 안 적힘: ' + JSON.stringify(pops.skip));
   pops.toast = await page3.evaluate(() => {
     const g = window.game, S = g.state.raw; g.press('Space'); g.step(60); if (g.state.modal === 'perk') { window.__confirmFirstPerk(); g.step(60); }
     for (let i = 0; i < 4; i++) g.run('why', '현금이 모자랍니다');

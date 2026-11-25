@@ -210,7 +210,7 @@
   }
 
   // ───────── 장면 9곳 (460×300) ─────────
-  const SCENE_NAME = ['서울역 광장 벤치', '찜질방 수면실', '고시원 방', '원룸', '내 집 거실', '아파트 고층 거실', '주택 마당', '바닷가 별장', '호텔 맨 위층 스위트'];
+  const SCENE_NAME = ['서울역 광장 벤치', '찜질방 수면실', '고시원 방', '원룸', '전세집 거실', '아파트 고층 거실', '주택 마당', '바닷가 별장', '호텔 맨 위층 스위트'];
 
   function sceneStation(ph, key) {
     const a = amb(ph), tone = toneOf(ph), L = ph.lamp, far = a(mix(P.night1, P.night2, .7));
@@ -428,7 +428,7 @@
   }
 
   // ───────── 로드맵 카드 썸네일 (160×100) ─────────
-  const THUMB_NAME = ['서울역', '찜질방', '고시원', '원룸', '내 집', '아파트', '주택', '별장', '호텔', '한국 최고 부자'];
+  const THUMB_NAME = ['서울역', '찜질방', '고시원', '원룸', '전세', '아파트', '주택', '별장', '호텔', '서울역의 전설'];
   function thumb(tier) {
     const t = Math.max(0, Math.min(9, Math.round(Number(tier) || 0))), a = c => c, N = PHASE.night;
     let b = '';

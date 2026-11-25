@@ -84,8 +84,8 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
     await p.page.locator('.opening-slots').count() === 0,
     '상태창 안내에 현금 · 주소 · 체력이 빠짐');
   await advanceOpening(p.page, 2); await p.step(30); await p.shot('tut00_road');
-  { const t = await p.page.textContent('#veil .intro'); want(/한국 최고 부자/.test(t) && /내 집 마련/.test(t) && /기한 없음/.test(t) && !/28일/.test(t), '로드맵에 두 목표와 기한 안내가 없음'); }
-  want((await p.page.locator('.opening-dialogue').innerText()).endsWith('님을 돕기 위해 온 사람입니다.\n기한은 없으니, 한국 최고의 부자가 되는 날까지 곁에서 응원하겠습니다.'), '목표 안내의 응원 대사가 빠졌거나 순서가 바뀜');
+  { const t = await p.page.textContent('#veil .intro'); want(/서울역의 전설/.test(t) && /내 집 마련/.test(t) && /기한 없음/.test(t) && !/28일/.test(t) && !/한국 최고/.test(t), '로드맵에 두 목표와 기한 안내가 없음'); }
+  want((await p.page.locator('.opening-dialogue').innerText()).endsWith('님을 돕기 위해 온 사람입니다.\n기한은 없으니, 서울역의 전설이 되는 날까지 곁에서 응원하겠습니다.'), '목표 안내의 응원 대사가 빠졌거나 순서가 바뀜');
   want(await p.page.locator('.introroad + .opening-goals').count() === 1, '로드맵 아래에 목표 카드가 있어야 함');
   want(await p.page.locator('.opening-slot').count() === 3, '오늘의 행동 3칸이 목표 화면에 빠짐');
   await advanceOpening(p.page, 3); await p.step(30); await p.shot('tut00_dream');
@@ -185,8 +185,16 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
   want((await p.st()).coach === 'goal', '읽고 넘기는 안내가 뜨자마자 연타에 넘어감'); await p.step(40);
   await p.page.keyboard.press('Space'); await p.step(30);
   s = await p.st(); b = await p.box();
-  want(!s.coach && !s.tut && b.hidden, '마무리 뒤에도 안내가 남아 있음: ' + JSON.stringify(s));
+  want(!s.tut, '마무리 뒤에도 첫 판 안내가 남아 있음: ' + JSON.stringify(s));
   want(await p.G(() => window.game.meta.tut === 2), '안내를 끝낸 것이 기록되지 않음');
+  // 주식 계좌가 열렸으니 판은 주식 탭(장 보기 · 종목마다 작은 차트)이고, 안내가 끝나자마자 주식 설명이 한 번 뜬다 (2026-11-25 "주식이 처음 열리게 될 경우 바로 볼 수 있게끔 … 해금 여부 잘 안보임")
+  want(await p.G(() => document.querySelector('#board .tabs .on').dataset.arg === 'stock' && document.querySelectorAll('#board .mlist canvas.spark').length === 3), '찜질방에 들어간 뒤 판이 주식 탭(장 보기 · 작은 차트 셋)이 아님');
+  want(await p.G(() => window.Rules.questView(window.game.state.raw).id === 'first_stock'), '찜질방 다음 퀘스트가 "첫 주식"이 아님');
+  want(s.coach === 'stock', '안내가 끝난 뒤 주식 설명이 안 뜸: ' + JSON.stringify(s)); geometry(b, 'stock'); want(b.rings.length === 3, '주식 설명의 고리가 셋이 아님'); log.push(b.label + ' — ' + b.text);
+  await p.shot('tut10_stock');
+  await p.G(() => window.game.run('buy', '100000')); await p.step(10); want(await p.G(() => window.game.state.raw.stats.bought === 0), '주식 설명을 읽기 전에 사짐');
+  await p.page.click('[data-do="coachok"]'); await p.step(30);
+  s = await p.st(); b = await p.box(); want(!s.coach && b.hidden, '주식 설명이 닫히지 않음: ' + JSON.stringify(s));
   await p.shot('tut08_free');
   // 해 본 알바(전단지)는 날이 바뀌면 다시 열리고, "처음 하는 알바" 머리글 없이 바로
   await p.G(() => window.game.run('job', 'flyer')); await p.step(4);
@@ -198,14 +206,9 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
   want((await p.st()).pre, '처음 하는 상하차에 시작 전 화면이 안 뜸'); await p.shot('tut09_pre_loading');
   await p.page.click('[data-do="mgstart"]'); await p.step(4); want(!(await p.st()).pre, '"시작" 버튼으로 시작되지 않음');
   await finishMg(p); await p.step(60); await p.closeAll();
-  // 주식 · 코인 설명: 처음 그 탭을 열 때 한 번만
-  await p.G(() => { const S = window.game.state.raw; S.tier = 2; S.cash = 2330000; S.day = 5; S.movedDay = 3; S.quest = 4; window.game.render(); window.game.run('tab', 'stock'); }); await p.step(30); await p.closeAll();
-  s = await p.st(); b = await p.box();
-  want(s.coach === 'stock', '주식 탭을 처음 열 때 설명이 안 뜸: ' + JSON.stringify(s)); geometry(b, 'stock'); want(b.rings.length === 3, '주식 설명의 고리가 셋이 아님'); log.push(b.label + ' — ' + b.text);
-  await p.shot('tut10_stock');
-  await p.G(() => window.game.run('buy', '100000')); await p.step(10); want(await p.G(() => window.game.state.raw.stats.bought === 0), '주식 설명을 읽기 전에 사짐');
-  await p.page.click('[data-do="coachok"]'); await p.step(30);
-  want(!(await p.st()).coach, '주식 설명이 닫히지 않음');
+  // 주식 설명은 한 번만: 다른 탭에 갔다 와도 또 뜨지 않는다 (코인은 코인 탭을 처음 열 때의 연습)
+  await p.G(() => { const S = window.game.state.raw; S.tier = 2; S.cash = 2330000; S.day = 5; S.movedDay = 3; S.quest = 4; window.game.render(); window.game.run('tab', 'road'); window.game.run('tab', 'stock'); }); await p.step(30); await p.closeAll();
+  want(!(await p.st()).coach, '주식 설명이 또 뜸 (다른 탭에 갔다 온 뒤)');
   await p.G(() => { window.game.run('roadmap'); window.game.step(20); window.game.run('ok'); window.game.step(20); window.game.render(); window.game.run('tab', 'stock'); }); await p.step(30); want(!(await p.st()).coach, '주식 설명이 또 뜸');
   await p.G(() => window.game.run('buy', '100000')); await p.step(10); want(await p.G(() => window.game.state.raw.stats.bought > 0), '설명을 닫은 뒤에도 못 삼');
   await p.closeAll();
@@ -411,6 +414,9 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
     want(/켜짐/.test(await r.page.textContent('[data-do="tuttoggle"]')), '예전 기록으로 열면 안내가 켜져 있어야 함 (본 적이 없으므로)');
     await r.resume();
     s = await r.st(); want(s.day === 10 && !s.tut && s.coach !== 'goal' && s.coach !== 'move', '하던 판을 이어 했는데 첫 판 안내가 붙음: ' + JSON.stringify(s));
+    want(s.modal === 'brief', '아침에 이어 했는데 (아직 안 본) 오늘 브리핑이 안 뜸: ' + JSON.stringify(s)); // 2026-11-25 "매일 아침 브리핑 창"
+    await r.clear(); await r.load('seed=5'); await r.resume();
+    want(!(await r.st()).modal, '본 브리핑이 새로 고친 뒤 또 뜸: ' + JSON.stringify(await r.st()));
     await r.quit(); await r.fresh();
     s = await r.st(); want(s.day === 1 && s.coach === 'job', '예전 기록이 있는 사람이 새 판을 골랐는데 안내가 안 뜸: ' + JSON.stringify(s));
     await r.load('seed=5'); await r.resume(); // 새 판을 고른 직후 새로 고침: 하던 10일째 판이 아니라 새 판이어야 한다
@@ -428,8 +434,8 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
       }
       return (await r.st()).modal;
     };
-    await r.page.evaluate(() => { const g = window.game, S = g.state.raw; S.tier = 3; S.stats.maxTier = 3; S.movedDay = 1; S.cash = 20000000; S.quest = 11; S.offer = null; S.picks = 0; S.event = null; g.render(); g.run('house'); g.step(30); g.press('Enter'); g.step(40); });
-    want(await upto('act1') === 'act1', '내 집을 샀는데 1막 끝 창이 안 뜸');
+    await r.page.evaluate(() => { const g = window.game, S = g.state.raw; S.tier = 4; S.stats.maxTier = 4; S.lease = 'jeonse'; S.deposit = 7000000; S.movedDay = 1; S.cash = 60000000; S.credit = 700; S.quest = 11; S.offer = null; S.picks = 0; S.event = null; g.render(); g.run('house'); g.step(30); g.press('Enter'); g.step(40); }); // 전세에서 아파트(첫 내 집 = 1막 끝)
+    want(await upto('act1') === 'act1', '첫 내 집(아파트)을 샀는데 1막 끝 창이 안 뜸: ' + JSON.stringify(await r.st()));
     await r.load(); await r.resume();
     want(await upto('act1') === 'act1', '1막 끝 창을 닫기 전에 새로 고쳤더니 이어 할 때 다시 안 뜸');
     await r.page.click('#veil [data-do="ok"]'); await r.wait(750); await upto('');

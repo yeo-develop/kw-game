@@ -26,14 +26,21 @@
     // ───── 점 찍는 도구 ─────
     let MAP = null; // 색 바꾸기 표(밤 · 회색판). null 이면 그대로
     function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
-    // 주인공의 옷: 산 옷(WEAR) > 그 장면의 옷(찜질복 · 집 옷 — MAP.outfit) > 고른 후드 색(LOOK). 그 위에 밤 색 바꾸기(MAP)가 덮인다
+    // 주인공의 옷: 산 옷(WEAR) > 그 장면의 옷(찜질복 · 집 옷 — MAP.outfit) > 고른 모습(LOOK: 후드 색 + 머리 색 + 바지 색). 그 위에 밤 색 바꾸기(MAP)가 덮인다
+    // 2026-11-25 "후드 말고도 다른 곳도 더 바꿀 수 있는지?": 모습 = 후드 + 10 × 머리 + 100 × 바지 (rules.js 의 setLook 과 같은 약속). 옷이 덮는 색(후드 · 바지)은 옷이 먼저이고, 머리 색은 늘 보인다
     let HERO_ON = false, WEAR = null, LOOK = null, WKEY = '_0';
-    const LOOKS = [null, { b: 'R', l: 'r' }, { b: 'G', l: 'g' }, { b: 'E', l: 'e' }]; // 후드 색: 파랑(처음) · 빨강 · 초록 · 회색
+    const LOOKS = [null, { b: 'R', l: 'r' }, { b: 'G', l: 'g' }, { b: 'E', l: 'e' }, { b: 'O', l: 'o' }, { b: 'o', l: 'y' }]; // 후드 색: 파랑(처음) · 빨강 · 초록 · 회색 · 주황 · 노랑
+    const LOOK_HAIR = [null, { H: 'n' }, { H: 'y' }, { H: 'e' }]; // 머리 색: 흑갈색(처음) · 밝은 갈색 · 금발 · 잿빛
+    const LOOK_PANTS = [null, { E: 'B' }, { E: 'n' }, { E: 'G' }]; // 바지 색: 회색(처음) · 남색 · 갈색 · 풀색
     const WEARS = { vest: { b: 'O', l: 'o' }, padding: { b: 'k', l: 'E', E: 'k' }, suit: { b: 'k', l: 'B', E: 'B' }, gold: { b: 'O', l: 'y', E: 'o' } }; // 작업 조끼 · 롱패딩 · 정장 · 금빛 운동복
-    function setWear(id, look) { WEAR = WEARS[id] || null; LOOK = LOOKS[look | 0] || null; WKEY = (WEAR ? id : '') + '_' + (look | 0); }
+    function setWear(id, look) {
+      look = Math.max(0, look | 0); WEAR = WEARS[id] || null;
+      const m = Object.assign({}, LOOKS[look % 10], LOOK_HAIR[Math.floor(look / 10) % 10], LOOK_PANTS[Math.floor(look / 100) % 10]);
+      LOOK = Object.keys(m).length ? m : null; WKEY = (WEAR ? id : '') + '_' + look;
+    }
     function P(g, x, y, w, h, k) {
       let kk = k;
-      if (HERO_ON) { const o = WEAR || (MAP && MAP.outfit ? MAP : LOOK); if (o && o[kk]) kk = o[kk]; if (MAP && !MAP.outfit && MAP[kk]) kk = MAP[kk]; }
+      if (HERO_ON) { const o = WEAR || (MAP && MAP.outfit ? MAP : null); if (o && o[kk]) kk = o[kk]; else if (LOOK && LOOK[kk]) kk = LOOK[kk]; if (MAP && !MAP.outfit && MAP[kk]) kk = MAP[kk]; } // 옷이 덮는 색은 옷이, 나머지(머리 · 옷이 안 덮는 바지)는 고른 모습이
       else if (MAP && MAP[kk]) kk = MAP[kk];
       g.fillStyle = COL[kk] || kk; g.fillRect(x, y, w, h);
     }
@@ -1147,7 +1154,7 @@
       drawStatusWin(g, 87, 14, 22, 15, lit ? 'l' : 'w');
     }
 
-    // ── 4 내 집 거실 ──
+    // ── 4 전세집 거실 (2026-11-25 새 사다리: 4단계는 전세) ──
     function sceneHome(g, key) {
       const lit = isLit(key), fy = 54;
       drawRoom(g, { wall: 'Y', floor: 'N', floorLine: ['n', 6], floorY: fy, trim: 'w' });
@@ -1249,7 +1256,7 @@
       return cache[key];
     }
     const SCENE_ALT = { morning: '아침의 서울역 광장 벤치', day: '낮의 서울역 광장 벤치', evening: '저녁의 서울역 광장 벤치', night: '밤의 서울역 광장 벤치' };
-    const THUMB_NAME = ['서울역', '찜질방', '고시원', '원룸', '내 집', '아파트', '주택', '별장', '호텔', '한국 최고 부자'];
+    const THUMB_NAME = ['서울역', '찜질방', '고시원', '원룸', '전세', '아파트', '주택', '별장', '호텔', '서울역의 전설'];
     const JOB_NAME = { flyer: '전단지 알바', loading: '상하차 알바', store: '편의점 알바', delivery: '배달 알바', cafe: '카페 알바', tutor: '과외', driver: '대리운전', lecture: '강연', tv: '방송 출연', advise: '투자 자문' };
     const ACT_NAME = { rest: '쉬기', study: '공부' };
     const ASSET_NAME = { daejang: '대장전자', buldak: '화끈식품', hantang: '한탕바이오', coin: '달나라코인', bank: '튼튼은행', battery: '번쩍배터리', game: '꿀잼게임즈', build: '뚝딱건설',
@@ -1258,7 +1265,7 @@
     const old = { scene: Old.scene, thumb: Old.thumb, job: Old.job, act: Old.act, asset: Old.asset, die: Old.die, cup: Old.cup };
     const safe = (name, fn) => function () { try { const r = fn.apply(this, arguments); if (r != null) return r; } catch (e) { if (window.console) console.warn('pxart', name, e); } return old[name] ? old[name].apply(this, arguments) : ''; };
 
-    const SCENE_NAME = ['서울역 광장 벤치', '찜질방 수면실', '고시원 방', '원룸', '내 집 거실'];
+    const SCENE_NAME = ['서울역 광장 벤치', '찜질방 수면실', '고시원 방', '원룸', '전세집 거실'];
     Old.scene = safe('scene', (tier, phase) => {
       const t = Math.max(0, Math.round(Number(tier) || 0));
       if (t > 4) return null; // 5~8 은 pxhomes.js (없으면 예전 그림)
@@ -1288,7 +1295,8 @@
     // 2단계에서 다시 쓸 그리는 함수들
     window.PxArt = {
       COL, XC, GRAY, PHASES, HERO, mk, P, box, map, disc, line, dither, sparkle,
-      setMap: m => { MAP = m || null; }, setWear, wearKey: () => WKEY, PROP, LOOKS, WEARS,
+      setMap: m => { MAP = m || null; }, setWear, wearKey: () => WKEY, PROP, LOOKS, LOOK_HAIR, LOOK_PANTS, WEARS,
+      asHero: fn => { const was = HERO_ON; HERO_ON = true; try { return fn(); } finally { HERO_ON = was; } }, // 주인공을 다른 곳(엔딩 그림)에서 그릴 때: 고른 모습 · 입은 옷의 색으로
       drawHero, drawHeroTop, drawHeroLegs, drawStatusWin, drawBenchBack, drawBenchSeat, drawLamp, lightPool,
       drawPigeon, drawTree, drawFlyers, drawCloud, drawSky, drawStars, drawMoon, drawStation, drawTower, drawFar,
       sceneStation, drawBuilding: (g, t) => BUILD[t](g), drawDie, drawCup, JOB, ACT, ASSET,

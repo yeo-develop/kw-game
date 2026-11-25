@@ -7,32 +7,33 @@ window.CONFIG = {
   seed: 1, // 게임의 모든 난수는 이 씨앗에서 나온다 (주소에 ?seed= 로 바꿀 수 있음)
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
 
-  // ── 한 판의 목표: 기한 없음. 내 집(1막 끝) → 아파트 → 주택 → 별장 → 호텔 → 한국 최고 부자(엔딩). 값은 오르지 않는다 ──
+  // ── 한 판의 목표: 기한 없음. 전세 → 아파트(첫 내 집 = 1막 끝) → 주택 → 별장 → 호텔 → 서울역의 전설(엔딩). 값은 오르지 않는다 ──
+  // 2026-11-25 피드백("고시원 - 원룸 - 전세 - 아파트(여기부터가 자가) - 주택 - 별장(여기부터는 이사가 아닌 자기 집 에다가 추가) - 호텔 - 끝"): 현금으로만 사던 "내 집" 칸이 "전세"가 되고, 별장 · 호텔은 살던 집을 팔지 않고 더 산다
   // 2026-11-21: 집을 올릴 때마다 새 알바가 열려 2막의 벌이가 늘었다(보통 손의 하루 벌이: 아파트 +24% · 주택 +35% · 별장 +50% · 호텔 +63%).
   //   그대로 두면 호텔에 4.5일만 머물고 정산이 벌이의 6%로 가벼워져서, 아파트부터의 집값 · 주 고정비 · 사업 값 · 엔딩 기준을 그 벌이에 맞춰 올렸다 (봇의 단계별 날짜 · 정산의 몫이 2026-11-20 과 같게)
-  price_home: { value: 11000000, min: 5000000, max: 100000000, step: 1000000 }, // 내 집 (현금으로만). 봇 biz 중앙 24일째. 그 위는 사업 배수와 같은 5배 간격
-  price_apt: { value: 55000000, min: 20000000, max: 600000000, step: 5000000 }, // 아파트 (주담대는 여기부터)
-  price_house: { value: 300000000, min: 100000000, max: 3000000000, step: 50000000 }, // 주택
-  price_villa: { value: 1500000000, min: 500000000, max: 10000000000, step: 100000000 }, // 별장
-  price_hotel: { value: 8000000000, min: 2000000000, max: 40000000000, step: 500000000 }, // 호텔
-  top_worth: { value: 30000000000, min: 10000000000, max: 200000000000, step: 1000000000 }, // 한국 최고 부자: 호텔에서 순자산이 이만큼이면 선언 = 엔딩
-  week_home: { value: 2400000, min: 0, max: 5000000, step: 50000 }, // 주 고정비 (관리비 · 세금). 일요일 밤, 그 주에 산 날만큼
-  week_apt: { value: 12500000, min: 0, max: 20000000, step: 100000 },
-  week_house: { value: 66000000, min: 0, max: 100000000, step: 500000 },
-  week_villa: { value: 345000000, min: 0, max: 500000000, step: 5000000 },
-  week_hotel: { value: 1800000000, min: 0, max: 2500000000, step: 25000000 },
-  act1_s: { value: 21, min: 5, max: 60, step: 1 }, // 1막 끝(내 집) 등급: 이 날까지 S · 다음 A · 다음 B · 그 뒤 C
-  act1_a: { value: 25, min: 5, max: 80, step: 1 },
-  act1_b: { value: 31, min: 5, max: 100, step: 1 },
-  rank_s: { value: 70, min: 20, max: 200, step: 1 }, // 엔딩(최고 부자) 등급: 걸린 날 수
-  rank_a: { value: 84, min: 20, max: 250, step: 1 }, // 2026-11-20: 조심스러운 봇의 중앙값(84일)이 A 에 들게
-  rank_b: { value: 94, min: 20, max: 300, step: 1 },
+  // 2026-11-25 "고시원에서 원룸, 별장에서 호텔가는데 너무 오래걸림" + 별장 · 호텔이 "더 사기"(살던 집 값이 안 보태짐)가 된 것에 맞춰 값을 내렸다: 5,500만 · 3억 · 15억 · 80억 · 300억 → 아래 값.
+  //   보통 손(mid1 · 중 강도)이 머무는 날: 고시원 7 → 4 · 원룸 22 → 9 · 전세 12 · 아파트 16 → 12 · 주택 13 → 12 · 별장 12 → 8 · 호텔 8 → 7 (봇 60판)
+  price_apt: { value: 45000000, min: 20000000, max: 600000000, step: 5000000 }, // 아파트 (첫 내 집 · 주담대는 여기부터)
+  price_house: { value: 240000000, min: 100000000, max: 3000000000, step: 10000000 }, // 주택 (살던 아파트를 팔아 보탠다)
+  price_villa: { value: 1000000000, min: 500000000, max: 10000000000, step: 100000000 }, // 별장 (주택은 둔 채 더 산다)
+  price_hotel: { value: 3500000000, min: 2000000000, max: 40000000000, step: 500000000 }, // 호텔 (가진 집은 둔 채 더 산다)
+  top_worth: { value: 25000000000, min: 10000000000, max: 200000000000, step: 1000000000 }, // 서울역의 전설: 호텔까지 사고 순자산이 이만큼이면 선언 = 엔딩
+  week_apt: { value: 11000000, min: 0, max: 20000000, step: 100000 }, // 주 고정비 (관리비 · 세금). 일요일 밤, 그 주에 산 날만큼. 보통 손의 정산(원리금 포함)이 벌이의 9 ~ 11%가 되게 (2026-11-25: 1,250만 · 6,600만 · 3.45억 · 18억에서)
+  week_house: { value: 60000000, min: 0, max: 100000000, step: 500000 },
+  week_villa: { value: 300000000, min: 0, max: 500000000, step: 5000000 }, // 가진 집 전부의 몫 (주택 + 별장)
+  week_hotel: { value: 1400000000, min: 0, max: 2500000000, step: 25000000 },
+  act1_s: { value: 20, min: 5, max: 60, step: 1 }, // 1막 끝(첫 내 집 = 아파트) 등급: 이 날까지 S · 다음 A · 다음 B · 그 뒤 C
+  act1_a: { value: 24, min: 5, max: 80, step: 1 }, // 2026-11-25: 잘하는 손 20일 · 조심스러운 봇 22일 · 보통 손 26일
+  act1_b: { value: 29, min: 5, max: 100, step: 1 },
+  rank_s: { value: 50, min: 20, max: 200, step: 1 }, // 엔딩(서울역의 전설) 등급: 걸린 날 수
+  rank_a: { value: 60, min: 20, max: 250, step: 1 }, // 2026-11-25: 조심스러운 봇의 중앙값(56일)이 A 에 들게 (잘하는 손 52일 · 보통 손 67일)
+  rank_b: { value: 70, min: 20, max: 300, step: 1 },
   // 주담대 (아파트부터): 집값의 loan_ltv 까지 빌린다. 일요일 밤마다 loan_weeks 회에 나눠 갚고(원금 = 빌린 돈 ÷ 회수), 남은 돈에는 한 주에 loan_rate 씩 이자가 붙는다
   loan_ltv: { value: 0.8, min: 0, max: 0.9, step: 0.05 }, // 집값 가운데 빌릴 수 있는 몫 (나머지는 현금 · 살던 집 판 돈)
   loan_rate: { value: 0.02, min: 0, max: 0.05, step: 0.001 }, // 한 주 이자 (남은 돈에)
   loan_weeks: { value: 4, min: 2, max: 60, step: 1 }, // 몇 회(일요일)에 나눠 갚나. 적을수록 매주 짐이 무겁다 — 최대로 빌리고 사업을 못 키우면 버티기 어렵게. 2026-11-20: 5 → 4 (되는 대로 빌리는 봇의 압류 4% → 12%, 조심스러운 봇은 +1일. 3 이면 압류 34%지만 한 판이 10일 길어진다)
   foreclose_rate: { value: 0.95, min: 0.3, max: 1, step: 0.05 }, // 두 번 연속 못 내면 압류: 그때 시세의 이만큼에 팔리고 바로 아래 집으로 (늘 한 단계. 못 갚은 빚은 가진 현금 · 주식 · 상가로 먼저 갚고, 그래도 남으면 아래 집 대출에 얹힘)
-  // 사업: 알바 → 가게 → 법인 → 그룹 → 대기업 → 재벌. 일당 × biz_mult^단계. 단계 n 은 사는 곳 tier 3 + n(가게 = 내 집 …)부터
+  // 사업: 알바 → 가게 → 법인 → 그룹 → 대기업 → 재벌. 일당 × biz_mult^단계. 단계 n 은 사는 곳 tier 3 + n(가게 = 전세 …)부터
   biz_mult: { value: 5, min: 1.5, max: 10, step: 0.5 },
   // 자동 수입: 가게부터는 직원이 있어서, 일하지 않은 칸(쉬기 · 공부)에도 그 칸의 "보통" 일당 × 이만큼이 들어온다 (반영되는 단계 기준)
   biz_auto_1: { value: 0.3, min: 0, max: 1, step: 0.05 },
@@ -40,7 +41,7 @@ window.CONFIG = {
   biz_auto_3: { value: 0.7, min: 0, max: 1, step: 0.05 },
   biz_auto_4: { value: 0.7, min: 0, max: 1, step: 0.05 },
   biz_auto_5: { value: 0.85, min: 0, max: 1, step: 0.05 },
-  biz_cost_1: { value: 2800000, min: 1000000, max: 50000000, step: 1000000 }, // 가게 (쓴 돈은 자산으로 안 남는다)
+  biz_cost_1: { value: 2000000, min: 1000000, max: 50000000, step: 500000 }, // 가게 (쓴 돈은 자산으로 안 남는다). 전세부터 — 2026-11-25: 280만 → 200만 (전세에 들어가자마자 차릴 수 있게)
   biz_cost_2: { value: 15000000, min: 5000000, max: 300000000, step: 5000000 }, // 법인
   biz_cost_3: { value: 80000000, min: 20000000, max: 1000000000, step: 10000000 }, // 그룹
   biz_cost_4: { value: 450000000, min: 50000000, max: 5000000000, step: 50000000 }, // 대기업
@@ -51,9 +52,9 @@ window.CONFIG = {
   tier_scale_6: { value: 75, min: 1, max: 1000, step: 5 },
   tier_scale_7: { value: 375, min: 1, max: 5000, step: 25 },
   tier_scale_8: { value: 1875, min: 1, max: 20000, step: 125 },
-  // 내 집부터 밤에 자면 돌아오는 체력. 2026-11-19 "집 올라갈수록 체력 많이차도록": 서울역 15 → 호텔 100 까지 한 단계에 10~13씩
+  // 전세부터 밤에 자면 돌아오는 체력. 2026-11-19 "집 올라갈수록 체력 많이차도록": 서울역 12 → 호텔 100 까지 한 단계에 10~14씩
   regen_max: { value: 100, min: 30, max: 120, step: 1 }, // 하룻밤 잠 + 아침형 인간으로 돌아오는 체력의 상한 (2026-11-19: "집 올라갈수록 체력 많이차도록" → 호텔이면 다 찬다)
-  sleep_home: { value: 54, min: 0, max: 100, step: 1 },
+  sleep_jeonse: { value: 54, min: 0, max: 100, step: 1 },
   sleep_apt: { value: 66, min: 0, max: 100, step: 1 },
   sleep_house: { value: 78, min: 0, max: 100, step: 1 },
   sleep_villa: { value: 90, min: 0, max: 100, step: 1 },
@@ -63,11 +64,11 @@ window.CONFIG = {
   pay_flyer: { value: 90000, min: 30000, max: 300000, step: 10000 },
   pay_loading: { value: 170000, min: 50000, max: 500000, step: 10000 },
   pay_store: { value: 130000, min: 50000, max: 400000, step: 10000 },
-  pay_delivery: { value: 180000, min: 50000, max: 500000, step: 10000 },
+  pay_delivery: { value: 220000, min: 50000, max: 500000, step: 10000 }, // 2026-11-25 "배달 - 체력 소모에 비해 돈을 조금 줌": 180,000원 · 체력 30 → 220,000원 · 26 (체력 1에 6,000원 → 8,500원. 상하차 6,100원 · 전단지 7,500원 · 편의점 10,800원)
   hp_flyer: { value: 12, min: 0, max: 50, step: 1 },
   hp_loading: { value: 28, min: 0, max: 60, step: 1 },
   hp_store: { value: 12, min: 0, max: 50, step: 1 },
-  hp_delivery: { value: 30, min: 0, max: 60, step: 1 },
+  hp_delivery: { value: 26, min: 0, max: 60, step: 1 },
   // 미니게임 결과별 일당 배율 (실수 · 보통 · 잘함 · 완벽 · 대충 하기)
   mult_miss: { value: 0.7, min: 0.2, max: 1, step: 0.05 }, // 2026-11-17 어렵게: 0.8 → 0.7
   mult_ok: { value: 1.0, min: 0.5, max: 1.5, step: 0.05 },
@@ -114,15 +115,15 @@ window.CONFIG = {
   meal_skip_hp: { value: 15, min: 0, max: 50, step: 1 }, // 돈이 없어 굶으면 깎이는 체력
 
   // ── 주거: 보증금(나갈 때 돌려받는 돈 — 순자산에 그대로 남는다)과 매주 나가는 돈 ──
-  // 2026-11-19 "보증금 부활" · "월세 전세 매매": 고시원 = 월세(예치금), 원룸 = 월세 또는 전세, 내 집부터 매매(아파트 · 주택은 전세도)
+  // 2026-11-19 "보증금 부활" · "월세 전세 매매" → 2026-11-25: 고시원 = 예치금 · 원룸 = 월세 · 전세 = 전세 · 아파트부터 매매
+  // 2026-11-25 "고정비 초반에 너무 많음 - 고시원 300,000 정도 - 원룸 600,000원 정도 … 게임이 고시원부터 너무 늘어지는 느낌": 주 1,200,000 · 2,600,000원이던 것을 그 값으로
   sauna_night: { value: 15000, min: 0, max: 100000, step: 5000 }, // 찜질방 하룻밤
   gosiwon_dep: { value: 500000, min: 0, max: 3000000, step: 100000 }, // 고시원 예치금
-  gosiwon_week: { value: 1200000, min: 0, max: 2000000, step: 50000 }, // 고시원 주 고정비 (방세 · 끼니 · 통신). 일요일 밤, 그 주에 산 날만큼
-  oneroom_dep: { value: 2000000, min: 0, max: 20000000, step: 500000 }, // 원룸 월세 보증금
-  oneroom_week: { value: 2600000, min: 0, max: 5000000, step: 100000 }, // 원룸 월세의 주 고정비 (월세 + 생활비)
-  oneroom_jeonse: { value: 6500000, min: 1000000, max: 50000000, step: 500000 }, // 원룸 전세 보증금 (월세는 없다)
-  oneroom_jweek: { value: 900000, min: 0, max: 5000000, step: 50000 }, // 원룸 전세의 주 고정비 (관리비 + 생활비)
-  jeonse_ratio: { value: 0.6, min: 0.3, max: 0.9, step: 0.05 }, // 아파트 · 주택 전세 보증금 = 그때 집값 × 이만큼 (대출 없이, 주 고정비는 같음)
+  gosiwon_week: { value: 300000, min: 0, max: 2000000, step: 50000 }, // 고시원 주 고정비 (방세 · 끼니 · 통신). 일요일 밤, 그 주에 산 날만큼
+  oneroom_dep: { value: 2000000, min: 0, max: 20000000, step: 500000 }, // 원룸 보증금 (월세)
+  oneroom_week: { value: 600000, min: 0, max: 5000000, step: 100000 }, // 원룸의 주 고정비 (월세 + 생활비)
+  jeonse_dep: { value: 7000000, min: 1000000, max: 50000000, step: 500000 }, // 전세 보증금 (월세는 없다). 가게(사업 1단계)는 여기부터
+  jeonse_week: { value: 500000, min: 0, max: 5000000, step: 50000 }, // 전세의 주 고정비 (관리비 + 생활비 — 월세가 없어 원룸보다 덜 나간다)
   late_fee: { value: 0.1, min: 0, max: 0.5, step: 0.05 }, // 연체료
 
   // ── 시세: 틱마다의 움직임 (비율) ─────────────────────────────
@@ -167,6 +168,10 @@ window.CONFIG = {
   shock_p: { value: 0.14, min: 0, max: 1, step: 0.02 }, // 하루에 속보가 날 확률
   shock_from: { value: 8, min: 1, max: 28, step: 1 }, // 속보가 나기 시작하는 날
   shock_mag: { value: 1, min: 0, max: 2, step: 0.1 }, // 속보 크기 배율
+  shock_norepeat: { value: 12, min: 0, max: 30, step: 1 }, // 같은 머리글의 속보가 다시 나오기까지 사이에 끼는 다른 속보 수 (2026-11-25 "돌발 이벤트가 너무 중복이 많음 - 대장전자 사생활 관련")
+  // 2026-11-25 "공부나 뉴스 내용이 꼭 하루 다음날 것만 알려주는게 아니라 몇일 후 껄 알려줘도 좋을듯": 소식을 며칠 앞까지 미리 정해 두고, 일부는 며칠 먼저 "예고"로 뜬다
+  news_ahead: { value: 3, min: 1, max: 5, step: 1 }, // 소식을 며칠 앞까지 정해 두나 (공부가 알아낼 수 있는 범위)
+  news_lead_p: { value: 0.3, min: 0, max: 1, step: 0.05 }, // 소식이 하루 ~ 사흘 먼저 예고로 뜰 확률 (뜬 아침에 믿을 만한 만큼 값에 먼저 들어간다 — 보고 사서는 남지 않는다)
 
   // ── 레벨 · 특성 ──────────────────────────────────────────────
   xp_job: { value: 10, min: 0, max: 50, step: 1 }, // 알바 한 번 (등급에 따라 ×0.4~1.6)
@@ -228,6 +233,7 @@ window.CONFIG = {
   q_repay_cash: { value: 200000, min: 0, max: 2000000, step: 50000 }, // 원리금을 처음 제때 냈을 때 (× 사는 곳 배수)
   q_meal_cash: { value: 10000, min: 0, max: 100000, step: 5000 },
   q_prop_cash: { value: 300000, min: 0, max: 5000000, step: 50000 }, // 첫 상가 (× 사는 곳 배수)
+  q_bank_cash: { value: 30000, min: 0, max: 300000, step: 10000 }, // 은행에 들러 신용 보고서를 열어 봤을 때
 
   // ── 2026-11-19 피드백: "체력이 드라마틱하게 작용하지 않음 — 제일 중요 (고정비 압박이 크지 않음)" ──
   // 컨디션: 체력 비율이 cond_good 이상이면 "쌩쌩"(일당 +), cond_tired 아래면 "지침"(일당 −). 일을 시작할 때의 체력으로 본다
@@ -235,16 +241,17 @@ window.CONFIG = {
   cond_good: { value: 0.7, min: 0.4, max: 1, step: 0.05 },
   cond_good_pay: { value: 0.08, min: 0, max: 0.3, step: 0.01 },
   cond_tired: { value: 0.25, min: 0, max: 0.5, step: 0.05 },
-  cond_tired_cut: { value: 0.12, min: 0, max: 0.5, step: 0.01 },
+  cond_tired_cut: { value: 0, min: 0, max: 0.5, step: 0.01 }, // 2026-11-25 "지침 요소가 꼭 필요한지? - 체력관리가 어려워진 만큼 굳이 필요해보이진 않음": 0.12 → 0 (0 이면 화면에도 안 보인다. 체력이 모자란 채 일하는 "무리"는 그대로)
   // 무리: 체력이 모자라도 일은 할 수 있다. 끝나면 (모자란 몫 + collapse_base) 의 확률로 쓰러진다 (collapse_min 아래로는 안 내려감)
   collapse_base: { value: 0.15, min: 0, max: 0.5, step: 0.05 },
   collapse_min: { value: 0.25, min: 0, max: 1, step: 0.05 },
   hospital_fee: { value: 150000, min: 0, max: 1000000, step: 10000 }, // 응급실비 (× 사는 곳 배수). 쓰러지면 남은 칸과 다음 날 오전도 잃는다
   hospital_sleep: { value: 35, min: 0, max: 100, step: 1 }, // 병원에서 보낸 밤에 돌아오는 체력 — 사는 곳의 밤 회복을 넘지는 않는다 (서울역 · 찜질방에서 일부러 쓰러지는 쪽이 낫지 않게)
   // 사 먹기 (하루 한 번, 칸을 안 씀): 돈으로 체력을. 셋째는 사는 곳 배수만큼 비싸진다
-  food_1_cost: { value: 5000, min: 0, max: 100000, step: 1000 }, food_1_hp: { value: 6, min: 0, max: 50, step: 1 },
-  food_2_cost: { value: 12000, min: 0, max: 100000, step: 1000 }, food_2_hp: { value: 12, min: 0, max: 50, step: 1 },
-  food_3_cost: { value: 40000, min: 0, max: 500000, step: 5000 }, food_3_hp: { value: 20, min: 0, max: 80, step: 1 },
+  // 2026-11-25 "상점 잘 안쓰게됨. 굳이 저 돈을 주고? … 버프가 조금 더 강하거나 중복이 되거나": 끼니 +6 · +12 · +20 → +8 · +15 · +25
+  food_1_cost: { value: 5000, min: 0, max: 100000, step: 1000 }, food_1_hp: { value: 8, min: 0, max: 50, step: 1 },
+  food_2_cost: { value: 12000, min: 0, max: 100000, step: 1000 }, food_2_hp: { value: 15, min: 0, max: 50, step: 1 },
+  food_3_cost: { value: 40000, min: 0, max: 500000, step: 5000 }, food_3_hp: { value: 25, min: 0, max: 80, step: 1 },
 
   // ── 신용: 점수 300~1000, 등급 1(900↑) · 2(800↑) · 3(700↑) · 4(600↑) · 5(500↑) · 6(400↑) · 7(그 아래 = 대출 불가) ──
   credit_start: { value: 350, min: 300, max: 1000, step: 10 },
@@ -307,14 +314,14 @@ window.CONFIG = {
   know_n5: { value: 14, min: 1, max: 80, step: 1 }, know_n6: { value: 20, min: 1, max: 100, step: 1 },
   know_acc_step: { value: 0.04, min: 0, max: 0.15, step: 0.01 }, // 6단계에서 리포트를 따라 하루 든 화끈식품의 기대 수익이 5% 아래에 머물게 ("공부하기가 너무 사기" 뒤의 선)
 
-  // ── 물건 (가게): 옷은 입은 한 벌만 효과, 살림 · 사치품은 사면 그대로 ──
-  cost_vest: { value: 300000, min: 0, max: 5000000, step: 50000 }, item_vest: { value: 0.15, min: 0, max: 0.5, step: 0.05 }, // 작업 조끼: 상하차 · 배달 체력 −
-  cost_padding: { value: 800000, min: 0, max: 10000000, step: 100000 }, item_padding: { value: 6, min: 0, max: 30, step: 1 }, // 롱패딩: 밤 회복 +
-  cost_suit: { value: 5000000, min: 0, max: 50000000, step: 500000 }, item_suit: { value: 0.1, min: 0, max: 0.5, step: 0.05 }, // 정장: 사업 매출 · 대출 한도 +
-  cost_gold: { value: 30000000, min: 0, max: 500000000, step: 1000000 }, item_gold: { value: 0.05, min: 0, max: 0.3, step: 0.01 }, // 금빛 운동복: 일당 +
-  cost_mat: { value: 1500000, min: 0, max: 20000000, step: 100000 }, item_mat: { value: 5, min: 0, max: 30, step: 1 }, // 매트리스: 밤 회복 +
-  cost_chair: { value: 6000000, min: 0, max: 50000000, step: 500000 }, item_chair: { value: 8, min: 0, max: 30, step: 1 }, // 안마의자: 쉬기 +
-  cost_ginseng: { value: 2000000, min: 0, max: 20000000, step: 100000 }, item_ginseng: { value: 10, min: 0, max: 50, step: 1 }, // 홍삼: 최대 체력 +
+  // ── 물건 (가게): 옷 · 살림 · 사치품 모두 사면 그대로 효과 (옷은 가진 것 전부 — 입은 옷은 모습만. 2026-11-25 에 겹치게 하고 효과를 키움: 조끼 15 → 25% · 패딩 6 → 10 · 정장 10 → 15% · 금빛 5 → 10% · 매트리스 5 → 8 · 안마의자 8 → 12 · 홍삼 10 → 15) ──
+  cost_vest: { value: 300000, min: 0, max: 5000000, step: 50000 }, item_vest: { value: 0.25, min: 0, max: 0.5, step: 0.05 }, // 작업 조끼: 상하차 · 배달 체력 −
+  cost_padding: { value: 800000, min: 0, max: 10000000, step: 100000 }, item_padding: { value: 10, min: 0, max: 30, step: 1 }, // 롱패딩: 밤 회복 +
+  cost_suit: { value: 5000000, min: 0, max: 50000000, step: 500000 }, item_suit: { value: 0.15, min: 0, max: 0.5, step: 0.05 }, // 정장: 사업 매출 · 대출 한도 +
+  cost_gold: { value: 30000000, min: 0, max: 500000000, step: 1000000 }, item_gold: { value: 0.1, min: 0, max: 0.3, step: 0.01 }, // 금빛 운동복: 일당 +
+  cost_mat: { value: 1500000, min: 0, max: 20000000, step: 100000 }, item_mat: { value: 8, min: 0, max: 30, step: 1 }, // 매트리스: 밤 회복 +
+  cost_chair: { value: 6000000, min: 0, max: 50000000, step: 500000 }, item_chair: { value: 12, min: 0, max: 30, step: 1 }, // 안마의자: 쉬기 +
+  cost_ginseng: { value: 2000000, min: 0, max: 20000000, step: 100000 }, item_ginseng: { value: 15, min: 0, max: 50, step: 1 }, // 홍삼: 최대 체력 +
   cost_watch: { value: 100000000, min: 0, max: 1000000000, step: 10000000 }, item_watch: { value: 40, min: 0, max: 200, step: 5 }, // 손목시계: 신용점수 +
   cost_car: { value: 1000000000, min: 0, max: 10000000000, step: 100000000 }, item_car: { value: 10, min: 0, max: 50, step: 1 }, // 스포츠카: 최대 체력 +
   // 꿈(이야기)의 둘째 장면에서 얻는 것

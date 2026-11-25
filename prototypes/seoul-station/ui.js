@@ -3,8 +3,9 @@
 // Date: 2026-11-13
 // 화면과 입력. 규칙은 rules.js, 그림은 art.js, 미니게임은 minigames.js, 조율 값은 config.js.
 // play 화면은 구역 다섯 개(hud · me · quest · today · board)로 나뉘고, 글 대신 아이콘(Art.icon)을 쓴다. 아이콘의 뜻은 title 과 도움말(?)에 있다.
-// board 는 투자가 열리기 전에는 로드맵(서울역 → 한국 최고 부자, 열 단계), 열린 뒤에는 주식 · 코인 탭. 로드맵은 그 뒤 '나' 구역 머리의 버튼으로 여는 창.
-// 기한은 없다("N일째"로만 센다). 내 집 = 1막 끝(축하 창 뒤 계속), 호텔에서 "한국 최고 부자" 선언 = 엔딩. 사업 줄 · 대출 줄은 생긴 뒤에만 '나' 구역에 붙는다.
+// board 는 투자가 열리기 전에는 로드맵(서울역 → 서울역의 전설, 열 단계), 열린 뒤에는 주식 · 코인 탭. 로드맵은 그 뒤 '나' 구역 머리의 버튼으로 여는 창.
+// 기한은 없다("N일째"로만 센다). 첫 내 집(아파트) = 1막 끝(축하 창 뒤 계속), 호텔까지 사고 "서울역의 전설" 선언 = 엔딩. 사업 줄 · 대출 줄은 생긴 뒤에만 '나' 구역에 붙는다.
+// 2026-11-25: 아침마다 가운데에 브리핑 창(오늘 할 일 · 밤사이 시세 · 오늘 소식 · 예고) · 뉴스 탭은 없고 "공부" 탭에는 공부로 알아낸 것만 · 주식 탭은 늘 장 보기(종목마다 작은 차트)부터.
 // 돈은 숫자로(R.won · 좁은 곳은 R.num). 위쪽 띠의 현금 · 순자산과 미니게임 일당 · 밤 정산 합계는 step() 안에서 프레임으로 굴러간다(rolls).
 // 처음 하는 사람에게는 첫 판 안내(coach)가 첫날을 따라가며 한 곳씩 짚어 주고, 알바는 늘 시작 전 화면(시연 · 강도 고르기)부터.
 (function () {
@@ -76,7 +77,7 @@
   const A = window.Art || {};
   function art(fn) { try { return A[fn] ? A[fn].apply(A, Array.prototype.slice.call(arguments, 1)) : ''; } catch (e) { return ''; } }
   const I = (n, title, cls) => '<span class="ic' + (cls ? ' ' + cls : '') + '"' + (title ? ' title="' + title + '"' : '') + '>' + art('icon', n) + '</span>'; // 아이콘 (뜻은 title 로)
-  const won = R.won, num = R.num;
+  const won = R.won, num = R.num, TOPN = R.TOP_NAME, OWN = R.OWN; // TOPN = 끝의 이름(서울역의 전설) · OWN = 사기 시작하는 단계(아파트)
   const pct = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(d == null ? 1 : d) + '%';
   const pct0 = v => (Math.round(Math.abs(v * 100)) === 0 ? '0%' : pct(v, 0)); // 소수 없는 %: 0 으로 반올림되면 부호 없이 ("−0%" 가 찍히지 않게)
   const sign = n => (n >= 0 ? '+' : '') + won(n);
@@ -91,7 +92,7 @@
   const eok = n => { const v = n / 1e8; return (v >= 10 ? Math.floor(v) : Math.floor(v * 10) / 10) + '억'; }; // 1억 이상 금액의 단위 길잡이 (숫자 표기는 그대로, 옆에 작게)
   const eokTag = n => (n >= 1e8 ? ' <i class="u">' + eok(n) + '</i>' : '');
   const shortWon = n => (n >= 1e8 ? eok(n) : num(n)); // 좁은 칸의 금액: 1억이 넘으면 "350억"처럼 (전부는 title)
-  const BY = { study: '리포트', tip: '귀띔', chat: '리딩방' }; // 리포트를 어디서 얻었나
+  const BY = { study: '공부', tip: '귀띔', chat: '리딩방' }; // 어디서 알아냈나
 
   // ── 화면 맞춤: 1280×720 을 창에 맞춰 통째로 ──
   // 창이 무대보다 크면(f ≥ 1) 점 하나가 화면의 점(기기 픽셀) 정수 개가 되는 배율로 내려 맞춘다: n = floor(f × dpr), k = n / dpr.
@@ -168,7 +169,10 @@
     if (!r) r = rolls[key] = { v: from == null ? to : from, from: 0, to: from == null ? to : from, f: 0, n: 0 };
     if (from != null) r.v = from;
     r.id = id; r.fmt = fmt;
-    if (r.to !== to || from != null) { r.from = r.v; r.to = to; r.f = 0; r.n = calm() ? 0 : Math.round(ROLL * rollSize(r.v, to)[0]); r.big = to > r.v && rollSize(r.v, to)[1] >= 2; if (!r.n) r.v = to; }
+    if (r.to !== to || from != null) {
+      r.from = r.v; r.to = to; r.f = 0; r.n = calm() ? 0 : Math.round(ROLL * rollSize(r.v, to)[0]); r.big = to > r.v && rollSize(r.v, to)[1] >= 2;
+      if (!r.n) { r.v = to; const el = id && $(id); if (el) { const t = fmt(to); if (el.textContent !== t) el.textContent = t; } } // 굴리지 않는 때(효과 줄이기): 글자를 그 자리에서 바꾼다 — 2026-11-25 "팔거나 샀을때 바로 인식이 되는게 아니라 행동을 해야 인식"
+    }
     return r.v;
   }
   // 금액의 크기: 바뀌는 돈 ÷ 그때 가진 돈 → [굴러가는 길이 배수, 단계 0~3] (가진 돈이 적을 때는 100,000원을 바닥으로 — 첫 일당도 크게 느껴지게)
@@ -234,7 +238,7 @@
   const hit = [];
   const hold = n => { ui.guard = Math.max(ui.guard, n); }; // n 걸음 동안 누름을 버림 (60걸음 = 1초)
   const rearm = () => hold(15); // 창이 막힌 동안 또 누르면 조금 더 막는다: 연타로는 안 넘어가고, 멈췄다 눌러야 넘어간다
-  const GUARD = { world: 30, credit: 12, night: 36, quest: 36, tier: 36, liq: 36, intro: 36, perk: 30, event: 24, confirm: 24, den: 30, roadmap: 12, buy: 24, repay: 18, study: 12, act1: 45, foreclose: 36, biz: 30, drill: 24, shock: 30, collapse: 45, story: 36, lease: 24 }; // 창마다 처음 막는 걸음 수
+  const GUARD = { brief: 24, studied: 20, world: 30, credit: 12, night: 36, quest: 36, tier: 36, liq: 36, intro: 36, perk: 30, event: 24, confirm: 24, den: 30, roadmap: 12, buy: 24, repay: 18, study: 12, act1: 45, foreclose: 36, biz: 30, drill: 24, shock: 30, collapse: 45, story: 36, lease: 24 }; // 창마다 처음 막는 걸음 수
   const DEN_ROLL = 42, DEN_AFTER = 24; // 도박장: 주사위가 구르는 걸음 수(0.7초) · 결과가 뜬 뒤 누름을 버리는 걸음 수
   addEventListener('keydown', e => {
     startAudio();
@@ -323,7 +327,9 @@
     const missed = (S.ach || []).filter(id => !meta.ach[id]); // 알림이 뜨기 전에 새로 고쳐서 판 저장에만 남은 업적
     if (missed.length) { for (const id of missed) meta.ach[id] = 1; saveMeta(); }
     ui.queue = (S.unseen || []).slice(); // 아직 확인하지 않은 안내는 다시 띄움
+    ui.briefDue = briefOn() && S.phase === 'day' && S.slot === 0 && S.day > 1 && S.briefDay !== S.day && !S.opening; // 아침에 이어 하면: 아직 안 본 오늘 브리핑을 (다른 창이 다 지나간 뒤에) 띄운다
     ui.cash = S.cash; ui.worth = R.worth(S); rollNow('cash', ui.cash); rollNow('worth', ui.worth);
+    try { if (window.PxArt && window.PxArt.setWear) window.PxArt.setWear(S.wear, S.look); } catch (e) { /* 모습을 못 바꿔도 판은 열린다 */ } // 시작 창의 첫 장면보다 먼저 (2026-11-25 "처음 부분 후드색 변경이 안됨" — 예전에는 '나' 칸을 그릴 때에야 바뀌었다)
     show('play');
     if (S.phase === 'night' && S.last) {
       rollNow('nightin', S.last.labor); rollNow('nightout', S.last.spent);
@@ -335,6 +341,15 @@
   function clearSave() { if (MANUAL) return; try { localStorage.removeItem(SAVE); } catch (e) { /* 무시 */ } }
   function rememberNotice(m) { S.unseen = (S.unseen || []).filter(x => x.type !== m.type).concat([m]); }
   const firstQuestDone = m => m.done.find(q => q.id === 'first_job');
+  const briefOn = () => !!S && R.unlocked(S, 'stock'); // 아침 브리핑은 주식 계좌가 열린 뒤부터 (그 전에는 상태창이 할 일을 알려 준다)
+  const lookParts = n => { n = Math.max(0, Math.round(Number(n) || 0)); return [n % 10, Math.floor(n / 10) % 10, Math.floor(n / 100) % 10]; }; // 모습 → [후드 색, 머리 색, 바지 색]
+  function openAsset(id) { // 그 종목의 주문 화면으로 (코인이면 코인 탭)
+    const a = R.ASSETS.find(x => x.id === id);
+    if (!a) return;
+    if (a.kind === 'coin') { if (R.unlocked(S, 'coin')) { ui.tab = 'coin'; if (!S.lev && R.visible(S, id)) ui.coin = id; } }
+    else if (R.visible(S, id)) { ui.tab = 'stock'; ui.sel = id; ui.sview = 'detail'; ui.qty = 1; }
+    ui.fresh[ui.tab] = false;
+  }
 
   // ── 누름 처리 ──
   function run(what, arg) {
@@ -370,7 +385,7 @@
         ui.askNew = false; sfx.up(); newGame(seed);
         saveNow(); // 새 판을 고른 순간 하던 판의 저장을 덮는다 ("보는 중"인 안내가 예전 판에 붙지 않게). ?scene=play 로 바로 여는 점검 길은 저장을 건드리지 않는다
       } else if (what === 'continue') { const s = hasSave(); if (s) { S = s; persistOpening = true; ui.tut = GUIDE && meta.tut === 1; sfx.click(); begin(); } }
-      else if (what === 'look') { meta.look = clamp(Number(arg) || 0, 0, 3); saveMeta(); sfx.click(); renderTitle(); }
+      else if (what === 'look') { const [part, v] = String(arg).split(':'), i = ['hood', 'hair', 'pants'].indexOf(part), d = lookParts(meta.look); if (i >= 0) { d[i] = clamp(Number(v) || 0, 0, R.LOOK_N[i] - 1); meta.look = d[0] + 10 * d[1] + 100 * d[2]; saveMeta(); sfx.click(); renderTitle(); const b = $('s-title').querySelector('[data-arg="' + part + ':' + d[i] + '"]'); if (b) b.focus({ preventScroll: true }); } }
       else if (what === 'tuttoggle') {
         if (meta.tut === 2) { guideOn(); toast(I('info') + '<span>새 판을 시작하면 첫날을 따라가며 알려 줍니다</span>', 'tip', 260); }
         else { guideOff(); toast(I('info') + '<span>첫 판 안내를 껐습니다</span>', 'tip', 200); }
@@ -391,8 +406,10 @@
       if (what === 'ok') closeModal(true);
       else if (what === 'no') closeModal(false);
       else if (what === 'opt' && m.opts) { const i = Number(arg); if (m.opts[i]) { m.pick = i; sfx.click(); renderVeil(); } } // 집 사기 · 미리 갚기: 고르고 Enter
-      else if (what === 'studyasset' && m.type === 'study') studyPick(arg);
-      else if (what === 'studygo' && m.type === 'study') studyGo();
+      else if (what === 'briefgo' && (m.type === 'brief' || m.type === 'studied')) { // 브리핑 · 공부 결과의 소식 · 종목을 누르면 그 종목의 주문 화면으로
+        ui.modal = null; hold(12); renderVeil(); if (m.type === 'brief' && S.briefDay !== S.day) { S.briefDay = S.day; saveNow(); }
+        openAsset(arg); sfx.click(); pump(); render(); return;
+      }
       else if (what === 'dream' && m.type === 'intro' && S.opening.step === 3 && R.dreamList().some(d => d.id === arg)) {
         S.opening.dream = arg; if (persistOpening) saveNow(); sfx.click();
         const focusedChoice = $('veil').contains(document.activeElement) && document.activeElement.classList.contains('dcard');
@@ -404,6 +421,7 @@
         }
         $('opening-dream').innerHTML = openingDream();
       }
+      else if (what === 'tab2info' && m.type === 'brief') { ui.modal = null; hold(12); renderVeil(); if (S.briefDay !== S.day) { S.briefDay = S.day; saveNow(); } ui.tab = 'info'; ui.fresh.info = false; sfx.click(); pump(); render(); return; } // 브리핑 → 공부 탭
       else if (what === 'copy' && m.type === 'act1') copyCard('act1');
       else if (what === 'why') deny(arg);
       else if (what === 'mgstart' && m.type === 'mg' && m.pre) beginMg();
@@ -426,18 +444,22 @@
     if (what === 'roadmap') { sfx.click(); openModal({ type: 'roadmap' }); return; }
     if (what === 'credit') { // 신용 보고서 (큰 창이라 장면 칸 위에 떠 있던 거절 알림이 글을 가린다 — 지우고 연다)
       for (const o of [...$('toasts').children]) if (o._kind === 'deny') o.remove();
-      sfx.click(); openModal({ type: 'credit' }); return;
+      sfx.click(); openModal({ type: 'credit' });
+      if (R.seeCredit(S)) { drain(); render(); saveNow(); } // 처음 열어 봤다: "은행에 들러라" 퀘스트 (완료 창은 보고서를 닫은 뒤에)
+      return;
     }
+    if (what === 'brief') { sfx.click(); openModal({ type: 'brief', again: true }); return; } // 아침 브리핑을 다시 본다
     if (what === 'jpage') { const p = jobPage(), to = clamp(p.off + Number(arg) * JOBS_SHOWN, 0, p.max); if (to !== p.off) { ui.joff = to; sfx.click(); renderToday(); ui.coachDirty = true; } return; }
     if (what === 'coinsel') { if (!S.lev && R.visible(S, arg)) { ui.coin = arg; sfx.click(); renderBoard(); } return; }
     if (what === 'tab') {
-      ui.tab = arg; ui.fresh[arg] = false; if (arg === 'stock' && ui.sview === 'detail' && !R.visible(S, ui.sel)) ui.sview = 'market'; sfx.click(); renderQuest(); renderBoard();
+      ui.tab = arg; ui.fresh[arg] = false; if (arg === 'stock') ui.sview = 'market'; sfx.click(); renderQuest(); renderBoard(); // 주식 탭은 늘 장 보기부터 (2026-11-25 "주식창에 들어갔을때 이전에 본 걸로 들어가짐 - 맨 처음 장보기 화면으로")
       if (arg === 'coin' && GUIDE && !meta.seen.coin && !S.lev && R.unlocked(S, 'coin')) openModal(drillNew()); // 코인 탭을 처음 열면: 설명 대신 직접 눌러 보는 연습 (진짜 돈 아님)
       return;
     }
     if (what === 'drill') { sfx.click(); openModal(drillNew()); return; } // 코인 탭의 "연습"으로 다시
     if (what === 'sview') { ui.sview = arg; sfx.click(); renderBoard(); return; } // 주식 탭: 장 보기 · 내 보유
     if (what === 'sel') { ui.sel = arg; ui.sview = 'detail'; ui.qty = 1; ui.tab = 'stock'; sfx.click(); renderBoard(); return; } // 종목을 누르면 그 종목의 상세로
+    if (what === 'asset') { openAsset(arg); sfx.click(); renderQuest(); renderBoard(); return; } // 알아낸 것 · 소식의 종목으로 (주식이면 상세, 코인이면 코인 탭)
     if (what === 'qty') { setQty(arg); sfx.click(); renderBoard(); return; }
     if (what === 'buyq') { if (R.buyUnits(S, ui.sel, ui.qty)) sfx.click(); done(); return; }
     if (what === 'sellq') { const h = S.hold[ui.sel]; if (R.sellUnits(S, ui.sel, Math.min(ui.qty, h ? h.units : 0))) sfx.pay(); done(); return; }
@@ -453,20 +475,16 @@
       if (what === 'propbuy' && !v.ok) { deny(v.why); return; }
       openModal({ type: 'confirm', kind: what === 'propbuy' ? 'propbuy' : 'propsell', v }); return;
     }
-    if (what === 'lease') { // 원룸 월세 → 전세로 갈아타기
-      const info = R.moveInfo(S, 3, 'jeonse');
-      if (!info.ok) { deny(info.why || '지금은 전세로 바꿀 수 없습니다'); return; }
-      openModal({ type: 'confirm', kind: 'swap', info }); return;
-    }
     if (what === 'lev') { ui.lev = Number(arg); sfx.click(); renderBoard(); return; }
     if (what === 'share') { ui.share = Number(arg); sfx.click(); renderBoard(); return; }
     if (what === 'job') { startJob(arg); return; }
     if (what === 'skip') { ui.from = { x: 1200, y: 100 }; if (R.doJob(S, arg, null)) { sfx.pay(); hold(20); } else deny('체력이 모자랍니다 — 쉬거나 사 먹기'); done(); return; } // 번 돈은 오늘 칸의 머리줄에서 뜬다 (마지막 칸이면 그 자리에 "하루 마치기"가 들어서므로 그림 위에 겹치지 않게)
     if (what === 'rest') { if (R.doRest(S)) { sfx.click(); hold(20); } done(); return; }
-    if (what === 'study') { // 공부: 종목을 고르는 창 → 고른 종목 하나의 내일
+    if (what === 'study') { // 공부: 종목을 고르지 않는다 — 사흘 안에 날 소식 가운데 아무거나 하나(3단계부터 둘)의 방향. 알아낸 것은 창 한 장으로
       const a = R.acts(S).find(x => x.kind === 'study');
       if (!a || !a.ok) { deny(a ? a.why : ''); return; }
-      sfx.click(); openModal({ type: 'study', assets: a.assets, auto: a.auto, picks: a.picks || 1, sel: [] }); return;
+      if (R.doStudy(S)) { sfx.ding(); hold(20); } else deny('지금은 공부할 수 없습니다');
+      done(); return;
     }
     if (what === 'endday') { // 그냥 자면 손해가 나는 밤은 한 번 더 묻는다 (Space 연타로 넘어가지 않게)
       const b = R.bill(S), lack = b && b.inDays === 0 ? b.amt - b.income - S.cash : 0, room = R.creditView(S).room, short = lack > 0; // 모자란 돈: 같은 밤에 들어올 임대수익 · 배당을 빼고
@@ -478,19 +496,18 @@
     if (what === 'long' || what === 'short') { if (R.levOpen(S, what === 'long' ? 1 : -1, Math.floor(S.cash * ui.share), ui.lev, coinNow())) { sfx.click(); hold(24); } done(); return; }
     if (what === 'close') { if (R.levClose(S)) { sfx.pay(); hold(24); } done(); return; }
     if (what === 'move') {
-      const to = Number(arg), info = R.moveInfo(S, to), alt = to === 3 ? R.moveInfo(S, 3, 'jeonse') : null;
-      if (!info.ok && !(alt && alt.ok)) { deny(info.why); return; }
+      const to = Number(arg), info = R.moveInfo(S, to);
+      if (!info.ok) { deny(info.why || '지금은 옮길 수 없습니다'); return; }
       if (to === 1) { R.move(S, to); sfx.up(); hold(20); done(); return; }
-      if (to === 3) { openModal(leaseModal()); return; } // 원룸: 월세 · 전세를 고른다
-      openModal({ type: 'confirm', kind: 'move', to, info });
+      openModal({ type: 'confirm', kind: 'move', to, info }); // 고시원 · 원룸 · 전세: 보증금 · 고정비를 보여 주고 묻는다
       return;
     }
-    if (what === 'house') { // 내 집부터: 한 단계 위 집을 산다 (내 집은 현금으로만, 아파트부터는 대출을 고름)
+    if (what === 'house') { // 아파트부터: 한 단계 위 집을 산다 (대출을 고름). 별장 · 호텔은 살던 집을 둔 채 더 산다
       const to = S.tier + 1;
-      if (to < 4 || to > 8) { deny(to < 4 ? '원룸부터 집을 살 수 있습니다' : '호텔이 마지막 집입니다 — 이제 "선언"으로 끝냅니다'); return; }
-      const info = R.homeInfo(S, to), jeonse = info.leases.indexOf('jeonse') >= 0 ? R.homeInfo(S, to, 'jeonse') : null;
-      if (!info.ok && !(jeonse && jeonse.ok)) { deny(info.why); return; }
-      openModal(buyModal(to, info, jeonse)); return;
+      if (to < OWN || to > 8) { deny(to < OWN ? '전세까지는 옮기고, 아파트부터 삽니다' : '호텔이 마지막 집입니다 — 이제 "선언"으로 끝냅니다'); return; }
+      const info = R.homeInfo(S, to);
+      if (!info.ok) { deny(info.why); return; }
+      openModal(buyModal(to, info)); return;
     }
     if (what === 'repay') {
       const l = R.loanView(S);
@@ -504,30 +521,31 @@
     }
     if (what === 'top') {
       const g = R.goalView(S);
-      if (g.kind !== 'top' || !g.canBuy) { deny(g.kind !== 'top' ? '호텔부터 선언할 수 있습니다' : '순자산이 ' + won(g.price - g.have) + ' 모자랍니다'); return; }
+      if (g.kind !== 'top' || !g.canBuy) { deny(g.kind !== 'top' ? '호텔까지 사야 선언할 수 있습니다' : '순자산이 ' + won(g.price - g.have) + ' 모자랍니다'); return; }
       openModal({ type: 'confirm', kind: 'top', g }); return;
     }
   }
-  function buyModal(to, info, jeonse) { // 고를 것: (아파트 · 주택은) 전세 · 대출 최대 · 절반 · 없이 (내 집은 현금 하나). 고른 것마다 지금 낼 현금 · 일요일 밤마다 나갈 돈
+  function buyModal(to, info) { // 고를 것: 대출 최대 · 절반 · 없이. 고른 것마다 지금 낼 현금 · 일요일 밤마다 나갈 돈 (더 사는 집이면 남은 대출과 합친 원리금)
     const loans = info.loanMax > 0 ? [info.loanMax, Math.floor(info.loanMax / 2 / 10000) * 10000, 0] : [0];
-    const names = info.loanMax > 0 ? ['최대로 빌려 산다', '절반만 빌려 산다', '대출 없이 산다'] : [to === 4 ? '현금으로 산다' : '대출 없이 산다'];
+    const names = info.loanMax > 0 ? ['최대로 빌려 산다', '절반만 빌려 산다', '대출 없이 산다'] : ['대출 없이 산다'];
+    const cur = R.loanView(S), keepRate = S.loan && S.loan.rate != null ? S.loan.rate : tune.loan_rate;
+    const weeklyOf = loan => { // 고른 대출의 한 주 원리금: 남은 대출(keep)이 있으면 합쳐서 다시 나눠 갚는다 (새로 안 빌리면 지금 것 그대로)
+      if (!loan) return info.keep && cur ? cur.weekly : 0;
+      const all = info.keep + loan, rate = info.keep ? Math.round((info.keep * keepRate + loan * info.rate) / all * 10000) / 10000 : info.rate;
+      return r1k(all * rate) + Math.min(all, r1k(all / tune.loan_weeks));
+    };
     const opts = loans.map((loan, i) => {
-      const cash = info.full - loan, weekly = loan > 0 ? r1k(loan * info.rate) + Math.min(loan, r1k(loan / tune.loan_weeks)) : 0, ok = S.cash >= cash;
+      const cash = info.full - loan, weekly = weeklyOf(loan), ok = S.cash >= cash;
       return { name: names[i], lease: 'own', loan, cash, weekly, fixed: info.fixed, ok, why: ok ? '' : '현금이 ' + won(cash - S.cash) + ' 모자랍니다' };
     });
-    if (jeonse) opts.unshift({ name: '전세로 들어간다', lease: 'jeonse', loan: 0, cash: jeonse.full, deposit: jeonse.deposit, weekly: 0, fixed: jeonse.fixed, ok: jeonse.ok, why: jeonse.ok ? '' : '현금이 ' + won(jeonse.full - S.cash) + ' 모자랍니다' });
     const pick = Math.max(0, opts.findIndex(o => o.ok));
-    return { type: 'buy', to, info, jeonse, opts, pick };
+    return { type: 'buy', to, info, opts, pick };
   }
   function dayEarn() { // 지금 벌이(견줄 숫자): 하루 세 칸을 돈 많이 주는 알바부터 보통으로 했을 때. 같은 알바는 하루 job_per_day 번이라 한 가지만 세 번 하지 못한다
     const pays = R.acts(S).filter(a => a.kind === 'job').map(a => a.pay).sort((x, y) => y - x), per = tune.job_per_day > 0 ? tune.job_per_day : 3;
     let left = 3, sum = 0;
     for (const p of pays) { const k = Math.min(left, per); sum += p * k; left -= k; if (left <= 0) break; }
     return r1k(sum * tune.mult_ok);
-  }
-  function leaseModal() { // 원룸 입주: 월세 · 전세. 고른 것마다 걸 보증금 · 지금 나갈 현금 · 일요일 밤마다 나갈 돈
-    const opts = ['rent', 'jeonse'].map(lease => { const info = R.moveInfo(S, 3, lease); return { name: R.LEASE[lease], lease, info, ok: info.ok, why: info.why }; });
-    return { type: 'lease', to: 3, opts, pick: Math.max(0, opts.findIndex(o => o.ok)) };
   }
   const maxOrderQty = (owned, buyable) => Math.max(1, buyable, Math.ceil(owned)); // 예전 저장의 소수 수량도 전량 매도할 수 있게
   function setQty(arg) { // 수량: −10 · −1 · +1 · +10 · 살 수 있는 만큼의 25% · 50% · 전부 · 가진 만큼
@@ -552,18 +570,6 @@
     });
     const pick = Math.max(0, opts.findIndex(o => o.ok));
     return { type: 'repay', l, opts, pick, due: b ? b.loan : l.weekly, days: b ? b.days : 7 };
-  }
-  function studyPick(id) { // 한 종목만 읽는 단계면 누르는 대로, 두 종목을 읽는 단계(3단계부터)면 골라 두고 "공부한다"
-    const m = ui.modal;
-    if (m.picks > 1) { const i = m.sel.indexOf(id); if (i >= 0) m.sel.splice(i, 1); else { if (m.sel.length >= m.picks) m.sel.shift(); m.sel.push(id); } sfx.click(); renderVeil(); return; }
-    m.sel = [id]; studyGo();
-  }
-  function studyGo() {
-    const m = ui.modal, ids = (m.sel || []).slice();
-    if (!ids.length) { deny('종목을 고르세요'); return; }
-    ui.modal = null; hold(20); renderVeil();
-    if (R.doStudy(S, ids)) sfx.ding(); else deny('지금은 공부할 수 없습니다');
-    done();
   }
   function sleepNow() {
     if (!R.endDay(S)) return;
@@ -629,11 +635,10 @@
         return;
       }
       if (m.type === 'event' && !m.done) { if (d && d[1] === '1') run('ev', 'a'); else if (d && d[1] === '2') run('ev', 'b'); return; }
-      if (m.type === 'study') { const a = d && m.assets[Number(d[1]) - 1]; if (a) run('studyasset', a.id); else if (code === 'Enter' && m.picks > 1) run('studygo'); else if (code === 'Space' || code === 'Escape') closeModal(false); return; } // 종목 고르기: 숫자 = 그 종목, Space = 돌아가기 (두 종목을 읽는 단계면 고른 뒤 Enter)
       if (m.type === 'intro' && d) { const dr = R.dreamList()[Number(d[1]) - 1]; if (dr) run('dream', dr.id); return; }
       if (m.type === 'drill') { if (d && d[1] === '1') drillRun('drillgo', 'long'); else if (d && d[1] === '2') drillRun('drillgo', 'short'); else if (code === 'Escape') drillRun('drillskip'); else if (code === 'Space' || code === 'Enter') drillRun('ok'); return; } // 연습: 1 롱 · 2 숏 · Space 다음 · Esc 건너뛰기
       if (m.opts && d) { run('opt', String(Number(d[1]) - 1)); return; } // 집 사기 · 미리 갚기: 숫자로 고르고 Enter
-      if (m.type === 'confirm' || m.type === 'buy' || m.type === 'repay' || m.type === 'lease') { if (code === 'Enter') closeModal(true); else if (code === 'Space' || code === 'Escape') closeModal(false); return; } // 확인 창은 늘 같다: Enter = 한다, Space · Esc = 돌아간다 (연타해도 안전한 쪽)
+      if (m.type === 'confirm' || m.type === 'buy' || m.type === 'repay') { if (code === 'Enter') closeModal(true); else if (code === 'Space' || code === 'Escape') closeModal(false); return; } // 확인 창은 늘 같다: Enter = 한다, Space · Esc = 돌아간다 (연타해도 안전한 쪽)
       if (code === 'Space' || code === 'Enter') closeModal(true);
       return;
     }
@@ -649,6 +654,7 @@
   function drain() {
     const evs = S.ev.splice(0);
     const homeQuest = evs.some(e => e.t === 'quest_done' && /^(roof|address|oneroom|jeonse)$/.test(e.quest.id)); // 이사로 끝난 퀘스트 창이 "열림"을 이미 알려 줌
+    let newDay = false; // 새 날이 밝았다: 다른 창(세상 사건 · 퀘스트)이 지나간 뒤 아침 브리핑을 띄운다
     const flies = [], quests = { done: [], skipped: [], next: null, at: -1 }; // 한꺼번에 끝난 퀘스트는 창 한 장으로 모은다
     const heldShock = evs.some(e => e.t === 'shock' && e.held), liqNow = evs.some(e => e.t === 'liq'); // 내 것에 속보가 터진 칸: 도장 대신 속보 띠가 한 번 (청산까지 가면 흔들림은 청산이)
     for (let i = 0; i < evs.length; i++) {
@@ -656,7 +662,9 @@
       events.push(e);
       if (e.t === 'money' && e.amt > 0 && e.label !== '사업 매출') flies.push(['+' + won(e.amt), 'gold', null, e.amt]);
       else if (e.t === 'auto') flies.push(['매출 +' + won(e.amt), 'gold', autoFrom(), e.amt]); // 쉬기 · 공부 칸에도 들어온 사업 매출: 카드 줄 위(오늘 칸 머리줄)에서 떠오름 (카드 이름을 가리지 않게)
-      else if (e.t === 'gap') gapToast(e);
+      else if (e.t === 'gap') { if (!briefOn()) gapToast(e); } // 밤사이 시세는 아침 브리핑에 들어간다 (브리핑이 뜨는 판이면 알림은 생략)
+      else if (e.t === 'day') newDay = true;
+      else if (e.t === 'study') { ui.queue.push({ type: 'studied', e }); ui.fresh.info = ui.tab !== 'info'; } // 공부로 알아낸 것: 창 한 장 + 공부 탭에 새 표시
       else if (e.t === 'act1') { ui.queue.push({ type: 'act1', e }); S.unseen = (S.unseen || []).filter(x => x.type !== 'act1').concat([{ type: 'act1', e }]); meta.homes = (meta.homes || 0) + 1; if (!meta.act1Best || e.day < meta.act1Best) { meta.act1Best = e.day; meta.act1Rank = e.rank; } saveMeta(); }
       else if (e.t === 'biz') { ui.queue.push({ type: 'biz', e }); S.unseen = (S.unseen || []).filter(x => x.type !== 'biz').concat([{ type: 'biz', e }]); } // 창을 닫기 전에 새로 고쳐도 다시 뜨게 (판 저장에 남김)
       else if (e.t === 'gm_alert') toast(I('warn') + '<div><span class="lab">꿀잼게임즈 신작 발표</span> · <b>' + Math.round(tune.g_hype_ticks / 3) + '일 뒤 출시</b></div>', 'gap up', 480);
@@ -681,7 +689,7 @@
       }
       else if (e.t === 'merge') toast(I('info') + '<div><span class="lab">' + esc(e.name) + ' ' + e.by + ':1 병합</span> <b>표시 값만 ' + e.by + '배</b> · 손익은 그대로</div>', 'tip', 480);
       else if (e.t === 'promo') toast(I('rocket') + '<div><span class="lab">방송 효과</span> <b>오늘 사업 매출 +' + Math.round(e.pct * 100) + '%</b></div>', '', 360);
-      else if (e.t === 'forecast') { const t = x => '<div><span class="lab">내일 예보</span> <b>' + esc(e.name) + '</b>' + x + '</div>'; toast(I(e.icon) + fitLine([t(' · ' + esc(e.sum)), t(' · 뉴스 탭에서 본다'), t('')]), 'gap up', 480); ui.fresh.info = ui.tab !== 'info'; }
+      else if (e.t === 'forecast') { if (!briefOn()) { const t = x => '<div><span class="lab">내일 예보</span> <b>' + esc(e.name) + '</b>' + x + '</div>'; toast(I(e.icon) + fitLine([t(' · ' + esc(e.sum)), t('')]), 'gap up', 480); } } // 예보도 아침 브리핑에 들어간다
       else if (e.t === 'dream') { ui.queue.push({ type: 'story', e }); }
       else if (e.t === 'tick') { for (const id in e.chg) ui.flash[id] = e.chg[id]; if (!heldShock) stamps(e.chg); }
       else if (e.t === 'shock') ui.queue.push({ type: 'shock', e, still: liqNow }); // 속보 띠: 다른 창과 같은 줄에 서서 하나씩
@@ -691,10 +699,10 @@
       else if (e.t === 'quest_new') { quests.next = e.quest; ping(); } // 마지막에 나온 것이 지금 할 퀘스트
       else if (e.t === 'perk') ping();
       else if (e.t === 'tier') {
-        if (e.up && e.to === 1) { ui.fresh.stock = true; ui.fresh.info = true; }
+        if (e.up && e.to === 1) { ui.fresh.info = true; ui.tab = 'stock'; ui.sview = 'market'; S.briefDay = S.day; } // 주식 계좌가 열렸다 (아침 브리핑은 다음 날 아침부터 — 오늘 것은 본 것으로 해 둔다: 새로 고쳐 이어 해도 안내 중에 끼어들지 않게): 판을 바로 주식 탭(장 보기)으로 — 2026-11-25 "주식이 처음 열리게 될 경우 바로 볼 수 있게끔 … 해금 여부 잘 안보임"
         if (e.up && e.to === 2) ui.fresh.bank = true;
-        if (e.up && e.to === 3 && !e.swap) { ui.fresh.coin = true; ui.fresh.realty = true; }
-        if (e.up && (!homeQuest || e.swap) && e.to !== 4) ui.queue.push({ type: 'tier', e }); // 내 집은 1막 끝 창이 알려 줌
+        if (e.up && e.to === 3) { ui.fresh.coin = true; ui.fresh.realty = true; }
+        if (e.up && !homeQuest && e.to !== OWN) ui.queue.push({ type: 'tier', e }); // 첫 내 집(아파트)은 1막 끝 창이 알려 줌
         ui.joff = null; // 새 일이 열렸을 수 있다: 알바 카드는 다시 새로 열린 일부터
         meta.bestTier = Math.max(meta.bestTier || 0, e.to); saveMeta();
       }
@@ -710,6 +718,7 @@
       if (firstQuestDone(m)) rememberNotice(m);
     }
     else for (const q of quests.skipped) toast(I('skip') + fitLine(['<div><span class="lab">때가 지나 건너뛴 퀘스트</span> <b>' + esc(q.title) + '</b></div>', '<div><span class="lab">건너뛴 퀘스트</span> <b>' + esc(q.title) + '</b></div>']), '', 300);
+    if (newDay) ui.briefDue = briefOn() && S.briefDay !== S.day; // 아침 브리핑은 그 아침의 다른 창(급보 · 퀘스트 완료 · 특성 고르기 · 돌발 사건)이 다 지나간 맨 마지막에 — 소식을 눌러 주문 화면으로 갔는데 그 위로 다른 창이 또 뜨지 않게 (pump)
     if (!ui.modal && !ui.queue.length && !S.offer && !S.event && !ui.ending) for (const f of flies) { fly(f[0], f[1], f[2]); if (f[3]) coins(f[2], f[3]); } // 창이 뜰 참이면 창 위에 겹치므로 내지 않음 (숫자는 위쪽 띠에서 굴러감)
     pump();
   }
@@ -719,13 +728,14 @@
     const q = c.getBoundingClientRect(), k = 1280 / sr.width;
     return { x: (q.left + q.width / 2 - sr.left) * k, y: 118 };
   }
-  function pump() { // 뜰 창이 남았으면 하나씩: 알림 → 특성 고르기 → 돌발 사건 → 엔딩
+  function pump() { // 뜰 창이 남았으면 하나씩: 알림 → 특성 고르기 → 돌발 사건 → (아침이면) 브리핑 → 엔딩
     if (ui.modal) return;
     if (S && S.opening) { openModal({ type: 'intro' }); return; }
     if (ui.queue.length) { openModal(ui.queue.shift()); return; }
     if (S && !S.ended && S.offer) { openModal({ type: 'perk' }); return; }
     if (S && !S.ended && S.event) { openModal({ type: 'event', view: R.eventView(S), done: null }); return; }
     if (S && !S.ended && S.den) { openModal(denOpen()); return; }
+    if (ui.briefDue) { ui.briefDue = false; if (S && !S.ended && !ui.ending && briefOn() && S.phase === 'day' && S.slot === 0 && S.briefDay !== S.day) { openModal({ type: 'brief' }); return; } } // 아침의 맨 마지막 창
     if (ui.ending) finish();
   }
 
@@ -908,7 +918,7 @@
   }
   function finish() {
     ui.ending = false; hold(45); clearSave();
-    const e = S.ended; // 끝은 하나뿐: 한국 최고 부자 선언 (기한이 없어 실패 엔딩은 없다)
+    const e = S.ended; // 끝은 하나뿐: 서울역의 전설 선언 (기한이 없어 실패 엔딩은 없다)
     meta.wins = (meta.wins || 0) + 1; meta.bestTier = 9; if (!meta.bestDay || e.day < meta.bestDay) { meta.bestDay = e.day; meta.bestRank = e.rank; }
     saveMeta();
     renderResults(); show('results');
@@ -935,7 +945,7 @@
     else if (m.type === 'biz') { sfx.level(); burst(640, 300, 50, 2.4); }
     else if (m.type === 'shock') { const e = m.e; if (!e.held) sfx.ding(); else if (e.delta < 0) { sfx.bad(); if (!m.still) shake(); } else { sfx.up(); burst(640, 120, 40, 2.4); } } // 든 종목이면 한 번만 크게, 아니면 차분하게
     else if (m.type === 'world') { if (m.e.type === 'holiday') sfx.ding(); else { sfx.bad(); if (m.e.kind === '재난') shake(); } }
-    else if (m.type === 'tier') sfx.up(); else if (m.type === 'liq' || m.type === 'foreclose') sfx.bad(); else if (m.type === 'intro' || m.type === 'event' || m.type === 'den' || m.type === 'drill') sfx.ding();
+    else if (m.type === 'tier') sfx.up(); else if (m.type === 'liq' || m.type === 'foreclose') sfx.bad(); else if (m.type === 'intro' || m.type === 'event' || m.type === 'den' || m.type === 'drill' || m.type === 'studied') sfx.ding(); else if (m.type === 'brief' && !m.again) sfx.click();
     renderVeil();
     veil.scrollTop = 0;
   }
@@ -951,7 +961,7 @@
     if (m.type === 'confirm') {
       ui.modal = null; renderVeil();
       if (yes && m.kind === 'sleep') { sleepNow(); return; }
-      if (yes) { if (m.kind === 'move') { if (R.move(S, m.to)) sfx.up(); } else if (m.kind === 'swap') { if (R.move(S, 3, 'jeonse')) sfx.up(); } else if (m.kind === 'biz') { if (R.bizUp(S)) sfx.level(); } else if (m.kind === 'top') R.declareTop(S);
+      if (yes) { if (m.kind === 'move') { if (R.move(S, m.to)) sfx.up(); } else if (m.kind === 'biz') { if (R.bizUp(S)) sfx.level(); } else if (m.kind === 'top') R.declareTop(S);
         else if (m.kind === 'propbuy') { if (R.buyProp(S, m.v.id)) sfx.up(); } else if (m.kind === 'propsell') { if (R.sellProp(S, m.v.id)) sfx.pay(); } }
       done(); return;
     }
@@ -967,16 +977,17 @@
       }
       if (persistOpening) saveNow();
     }
-    if (m.type === 'buy' || m.type === 'repay' || m.type === 'lease') {
+    if (m.type === 'buy' || m.type === 'repay') {
       const o = m.opts[m.pick];
       if (yes && !(o && o.ok)) { deny(o ? o.why : ''); return; } // 못 하는 것을 고른 채 Enter: 창은 그대로
       ui.modal = null; renderVeil();
-      if (yes) { if (m.type === 'buy') { if (R.buyHome(S, m.to, o.loan, o.lease)) sfx.up(); } else if (m.type === 'lease') { if (R.move(S, 3, o.lease)) sfx.up(); } else if (R.repay(S, o.amt)) sfx.pay(); }
+      if (yes) { if (m.type === 'buy') { if (R.buyHome(S, m.to, o.loan)) sfx.up(); } else if (R.repay(S, o.amt)) sfx.pay(); }
       done(); return;
     }
     if (m.type === 'act1' || m.type === 'biz' || m.type === 'world' || m.type === 'foreclose' || (m.type === 'quest' && firstQuestDone(m))) {
       S.unseen = (S.unseen || []).filter(x => x.type !== m.type); saveNow(); // 본 창은 저장에서 지움
     }
+    if (m.type === 'brief' && S.briefDay !== S.day) { S.briefDay = S.day; saveNow(); } // 오늘 브리핑은 봤다 (새로 고쳐도 다시 뜨지 않게 — 다시 보려면 오늘 칸의 "브리핑")
     ui.modal = null; sfx.click(); renderVeil(); pump(); render();
     if (hadFocus) focusAfterModal();
   }
@@ -1129,9 +1140,9 @@
     earn: { n: 4, at: 'right', ring: ['#board .rung.next'], lit: ['#quest', '#today', '#me', '#hud'], // 찜질방 요금이 없을 때: 막지 않고, 벌 수 있게 오늘 칸을 밝혀 둔다
       html: () => '현금 ' + won(R.saunaCost(S)) + '이 모이면 <b>옮기기</b>가 켜진다<i>그때까지는 알바로 벌어 둡니다</i>' },
     goal: { n: 5, at: 'above', ring: ['#quest', '#hud .goal'], lit: ['#hud [data-do="help"]'], ok: '알겠다',
-      html: () => '안내는 여기까지<i>할 일은 늘 이 <b>상태창</b>에 뜹니다. 위쪽 ' + I('key', '', 's') + ' 은 다음 목표 — 기한 없이 한 단계씩 올라 한국 최고 부자까지. 주식 계좌도 열렸습니다(오른쪽 아래 탭). 모르는 아이콘은 오른쪽 위 ' + I('help', '', 's') + '</i>' },
+      html: () => '안내는 여기까지<i>할 일은 늘 이 <b>상태창</b>에 뜹니다. 위쪽 ' + I('key', '', 's') + ' 은 다음 목표 — 기한 없이 한 단계씩 올라 ' + TOPN + '까지. 주식 계좌도 열렸습니다(오른쪽 아래 탭). 모르는 아이콘은 오른쪽 위 ' + I('help', '', 's') + '</i>' },
     stock: { lab: '주식 — 처음 열었을 때', num: true, at: [660, 78], ring: ['#board .mlist', '#board .svtabs [data-arg="mine"]', '#board .tabs [data-arg="info"]'], ok: '알겠다',
-      html: () => '<p><u>1</u><b>종목을 누르면</b> 차트가 뜨고, 몇 주를 살지 골라 산다. 팔아야 내 돈</p><p><u>2</u>가진 것은 <b>내 보유</b>에서 한눈에</p><p><u>3</u>소식과 공부는 <b>뉴스·공부</b> 탭에. 오늘 소식은 이미 값에 들어가 있다</p>' },
+      html: () => '<p><u>1</u>작은 차트는 지난 열흘. <b>종목을 누르면</b> 큰 차트가 뜨고, 몇 주를 살지 골라 산다. 팔아야 내 돈</p><p><u>2</u>가진 것은 <b>내 보유</b>에서 한눈에</p><p><u>3</u><b>공부</b> 탭에는 공부로 알아낸 것. 소식은 아침마다 <b>브리핑</b>으로 뜬다</p>' },
   };
   for (const id in COACH) COACH[id].id = id;
   function coachNow() {
@@ -1224,17 +1235,17 @@
     }).join('') + '<span class="wkl' + (b.inDays <= 1 ? ' due' : '') + '">' + (b.net > 0 ? '−' + cwon(b.net) : b.net < 0 ? '+' + cwon(-b.net) : '정산') + '</span></div>'; // 이번 일요일에 나갈 돈(들어올 돈을 뺀 것)을 늘 보인다
   }
   function goalHtml() { // 다음 목표: 이름 · 값 · 거기까지 온 만큼. 살 수 있으면 그 자리가 버튼 (옮기기 · 사기 · 선언)
-    const g = R.goalView(S), top = g.kind === 'top', ic = top ? 'crown' : 'key';
+    const g = R.goalView(S), top = g.kind === 'top', ic = top ? 'crown' : 'key', mv = !top && g.tier < OWN; // mv: 셋방(전세까지)은 옮기고, 아파트부터는 산다
     if (g.canBuy && !(ui.tut && S.day === 1)) { // 첫날 안내 중에는 버튼으로 안 보임 (안내가 그 단계에 오기 전에는 눌러도 안 되므로)
-      const act = top ? 'data-do="top"' : g.tier <= 3 ? 'data-do="move" data-arg="' + g.tier + '"' : 'data-do="house"';
-      const label = top ? '최고 부자 선언' : g.tier <= 3 ? g.name + '으로 옮기기' : g.name + ' 사기';
-      const t = top ? '순자산이 ' + won(g.price) + '을 넘었습니다 — 누르면 한국 최고 부자 선언 확인 (엔딩)' : g.tier <= 3 ? g.name + '으로 옮길 수 있습니다' : g.name + '에 들어갈 수 있습니다 — 누르면 전세 · 대출을 고르는 창';
+      const act = top ? 'data-do="top"' : mv ? 'data-do="move" data-arg="' + g.tier + '"' : 'data-do="house"';
+      const label = top ? '전설 선언' : mv ? g.name + jo(g.name, '으로', '로') + ' 옮기기' : g.name + ' 사기';
+      const t = top ? '순자산이 ' + won(g.price) + '을 넘었습니다 — 누르면 ' + TOPN + ' 선언 확인 (엔딩)' : mv ? g.name + jo(g.name, '으로', '로') + ' 옮길 수 있습니다' : g.name + jo(g.name, '을', '를') + ' 살 수 있습니다 — 누르면 대출을 고르는 창' + (g.add ? ' (살던 집은 그대로)' : '');
       return '<div class="goal"><button class="btn warm small goal-go" ' + act + ' title="' + t + '">' + I(ic) + label + '</button></div>';
     }
-    const t = top ? '마지막 목표: 호텔에서 순자산 ' + won(g.price) + '을 넘기면 한국 최고 부자 선언 (지금 ' + won(g.have) + ')'
+    const t = top ? '마지막 목표: 호텔까지 사고 순자산 ' + won(g.price) + '을 넘기면 ' + TOPN + ' 선언 (지금 ' + won(g.have) + ')'
       : g.tier <= 1 ? '다음 목표: ' + g.name + ' — 현금 ' + won(g.price) + '이면 들어갑니다'
-        : g.tier <= 3 ? '다음 목표: ' + g.name + ' — 보증금 ' + won(g.price) + ' (나갈 때 돌려받는 돈 · 살던 곳의 보증금이 보태집니다)'
-          : '다음 목표: ' + g.name + ' ' + won(g.price) + ' — ' + (g.tier === 4 ? '현금으로만 (전세 보증금은 돌려받아 보태집니다)' : (g.loanMax ? '대출을 최대(' + won(g.loanMax) + ')로 끼거나 ' : '') + '전세(보증금 ' + won(g.jeonse) + ')로 들어가면') + ' 현금 ' + won(g.need) + '이 있으면 됩니다. 막대는 지금 현금';
+        : mv ? '다음 목표: ' + g.name + ' — 보증금 ' + won(g.price) + ' (나갈 때 돌려받는 돈 · 살던 곳의 보증금이 보태집니다)'
+          : '다음 목표: ' + g.name + ' ' + won(g.price) + ' — ' + (g.loanMax ? '대출을 최대(' + won(g.loanMax) + ')로 끼면' : '대출 없이') + ' 현금 ' + won(g.need) + '이 있으면 됩니다' + (g.add ? ' (살던 집은 팔지 않고 더 삽니다)' : g.tier === OWN ? ' (전세 보증금은 돌려받아 보태집니다)' : ' (살던 집은 팔려 보태집니다)') + '. 막대는 지금 현금';
     return '<div class="goal" title="' + t + '">' + I(ic) + '<span class="gn">' + g.name + '</span><span class="gp">' + shortWon(g.price) + '</span><div class="bar"><div style="width:' + (g.pct * 100).toFixed(1) + '%"></div></div><b>' + Math.floor(g.pct * 100) + '%</b></div>';
   }
   function timeWindow() {
@@ -1294,7 +1305,7 @@
   function condChip() { // 컨디션: 쌩쌩(일당 +) · 지침(일당 −). 보통일 때는 없음
     const c = R.condOf(S);
     if (c === 'good') return '<span class="cond good" title="쌩쌩 — 체력이 ' + Math.round(tune.cond_good * 100) + '% 이상이면 알바 일당 +' + Math.round(tune.cond_good_pay * 100) + '%">쌩쌩 +' + Math.round(tune.cond_good_pay * 100) + '%</span>';
-    if (c === 'tired') return '<span class="cond tired" title="지침 — 체력이 ' + Math.round(tune.cond_tired * 100) + '% 아래면 알바 일당 −' + Math.round(tune.cond_tired_cut * 100) + '%. 체력이 모자란 채 일하면(무리) 쓰러질 수 있습니다">지침 −' + Math.round(tune.cond_tired_cut * 100) + '%</span>';
+    if (c === 'tired' && tune.cond_tired_cut > 0) return '<span class="cond tired" title="지침 — 체력이 ' + Math.round(tune.cond_tired * 100) + '% 아래면 알바 일당 −' + Math.round(tune.cond_tired_cut * 100) + '%. 체력이 모자란 채 일하면(무리) 쓰러질 수 있습니다">지침 −' + Math.round(tune.cond_tired_cut * 100) + '%</span>';
     return '';
   }
   function renderMe() {
@@ -1310,7 +1321,7 @@
     ui.toastCap = faceTop >= 60 ? 2 : 1;
     if ($('toasts').children.length > ui.toastCap) { const o = $('toasts').firstChild; if (o._kind !== 'deny' && o._kind !== 'tip') ui.toastQ.unshift([o._key, o._kind, Math.max(120, o._life), o._day]); o.remove(); } // 칸이 낮아진 순간 넘친 것은 줄로
     me.innerHTML =
-      '<div class="zh">' + I('door', '지금 사는 곳') + '<span class="place">' + R.HOMES[S.tier].name + '</span>' + (lease ? '<span class="lease" title="계약: ' + R.LEASE[lease] + (S.deposit ? ' — 보증금 ' + won(S.deposit) + ' (나갈 때 돌려받음)' : '') + '">' + R.LEASE[lease] + '</span>' : '') +
+      '<div class="zh">' + I('door', '지금 사는 곳') + '<span class="place">' + R.HOMES[S.tier].name + '</span>' + (lease && R.LEASE[lease] !== R.HOMES[S.tier].name ? '<span class="lease" title="계약: ' + R.LEASE[lease] + (S.deposit ? ' — 보증금 ' + won(S.deposit) + ' (나갈 때 돌려받음)' : '') + (S.tier >= 7 ? ' · 가진 집: ' + R.estView(S).map(x => x.name).join(' · ') : '') + '">' + (S.tier >= 7 ? '집 ' + R.estView(S).length + '채' : R.LEASE[lease]) + '</span>' : '') +
       '<span class="who chip hot" title="' + esc(S.name + ' · 칭호 ' + S.title) + '">' + esc(S.title) + '</span>' + // 칭호만 (이름까지 붙이면 잘림)
       '<span class="r lvb" title="레벨 ' + x.lv + ' — 경험치 ' + x.xp + ' / ' + x.need + '. 오르면 특성을 하나 고릅니다">' + I('star', '', 's') + 'Lv.' + x.lv + '<i class="xpbar"><i style="width:' + (x.xp / x.need * 100).toFixed(0) + '%"></i></i></span></div>' +
       '<div class="scene" style="height:' + sh + 'px;--sy:' + sy + 'px">' + art('scene', S.tier, PHASE[Math.min(3, S.slot)]) + '</div>' +
@@ -1360,15 +1371,15 @@
   function questGo(q) { // 퀘스트 그 자리에서 누르는 버튼: 옮기기 · 집 계약 · 주식/코인 탭
     if (!q || !q.go) return '';
     if (q.go === 'move') {
-      const to = S.tier + 1, info = R.moveInfo(S, to), alt = to === 3 ? R.moveInfo(S, 3, 'jeonse') : null;
-      if (to > 3) return '';
-      const label = I('door', '', 's') + R.HOMES[to].name + '으로 옮기기';
-      return info.ok || (alt && alt.ok) ? '<button class="chip hot go" data-do="move" data-arg="' + to + '" title="' + R.HOMES[to].name + '으로 옮깁니다">' + label + '</button>'
+      const to = S.tier + 1, info = R.moveInfo(S, to);
+      if (to >= OWN) return '';
+      const hn = R.HOMES[to].name, label = I('door', '', 's') + hn + jo(hn, '으로', '로') + ' 옮기기';
+      return info.ok ? '<button class="chip hot go" data-do="move" data-arg="' + to + '" title="' + hn + jo(hn, '으로', '로') + ' 옮깁니다">' + label + '</button>'
         : '<button class="chip off" data-do="why" data-arg="' + esc(info.why) + '" title="' + esc(info.why) + '">' + label + '</button>';
     }
     if (q.go === 'house') { // 다음 집 사기 (살 수 있을 때만)
       const to = S.tier + 1;
-      return to >= 4 && to <= 8 && R.goalView(S).canBuy ? '<button class="chip hot go warmgo" data-do="house" title="' + R.HOMES[to].name + ' — ' + (to === 4 ? '현금으로만' : '전세 · 대출을 고르는 창') + '">' + I('key', '', 's') + R.HOMES[to].name + (to === 4 ? ' 사기' : ' 들어가기') + '</button>' : '';
+      return to >= OWN && to <= 8 && R.goalView(S).canBuy ? '<button class="chip hot go warmgo" data-do="house" title="' + R.HOMES[to].name + ' — 대출을 고르는 창">' + I('key', '', 's') + R.HOMES[to].name + ' 사기</button>' : '';
     }
     if (q.go === 'biz') { // 사업 키우기
       const n = R.bizView(S).next;
@@ -1376,13 +1387,8 @@
       return n.ok ? '<button class="chip hot go" data-do="bizup" title="' + n.name + ' 차리기 — ' + won(n.cost) + '">' + I('rocket', '', 's') + n.name + ' 차리기</button>'
         : '<button class="chip off" data-do="why" data-arg="' + esc(n.why) + '" title="' + esc(n.why) + '">' + I('rocket', '', 's') + n.name + ' 차리기</button>';
     }
-    if (q.go === 'jeonse') { // 원룸 월세 → 전세
-      if (S.tier !== 3 || R.leaseOf(S) !== 'rent') return '';
-      const info = R.moveInfo(S, 3, 'jeonse'), label = I('key', '', 's') + '전세로 갈아타기';
-      return info.ok ? '<button class="chip hot go" data-do="lease" data-arg="jeonse" title="원룸을 전세로 바꿉니다 — 보증금 ' + won(info.need) + '">' + label + '</button>' : '<button class="chip off" data-do="why" data-arg="' + esc(info.why) + '" title="' + esc(info.why) + '">' + label + '</button>';
-    }
     if (q.go === 'shop' || q.go === 'bank' || q.go === 'realty') return q.go !== ui.tab && (q.go === 'shop' || R.unlocked(S, q.go)) ? '<button class="chip hot go" data-do="tab" data-arg="' + q.go + '">' + I(TAB_IC[q.go], '', 's') + TAB_NAME[q.go] + '</button>' : '';
-    if (q.go === 'top') return R.goalView(S).canBuy && R.goalView(S).kind === 'top' ? '<button class="chip hot go warmgo" data-do="top" title="한국 최고 부자 선언 — 이 판의 끝">' + I('crown', '', 's') + '최고 부자 선언</button>' : '';
+    if (q.go === 'top') return R.goalView(S).canBuy && R.goalView(S).kind === 'top' ? '<button class="chip hot go warmgo" data-do="top" title="' + TOPN + ' 선언 — 이 판의 끝">' + I('crown', '', 's') + '전설 선언</button>' : '';
     if (q.go !== ui.tab && R.unlocked(S, q.go)) return '<button class="chip hot go" data-do="tab" data-arg="' + q.go + '">' + I(q.go === 'coin' ? 'bolt' : 'chart', '', 's') + (q.go === 'coin' ? '코인' : '주식') + '</button>';
     return '';
   }
@@ -1391,7 +1397,7 @@
     const go = questGo(q), notes = R.notices(S), dr = R.dreamView(S);
     const news = R.unlocked(S, 'stock') ? R.todayNews(S).filter(n => n.asset !== 'coin' || R.unlocked(S, 'coin')).length : 0;
     $('quest').innerHTML =
-      '<div class="zh">' + I('quest') + '<span>상태창</span>' + (q || news ? '<span class="r">' + (news ? '<span class="nw" title="오늘 소식 ' + news + '건 — 오른쪽 주식 탭의 소식 칸">' + I('news', '', 's') + news + '건</span>' : '') + (q ? '퀘스트 ' + q.n + ' / ' + q.of : '') + '</span>' : '') + '</div>' + // 오늘 소식 수는 머리줄에 (아래 알림 줄이 한 줄로 들게)
+      '<div class="zh">' + I('quest') + '<span>상태창</span>' + (q || news ? '<span class="r">' + (news ? '<button class="nw" data-do="brief" title="오늘 소식 ' + news + '건 — 누르면 아침 브리핑을 다시 봅니다">' + I('news', '', 's') + news + '건</button>' : '') + (q ? '퀘스트 ' + q.n + ' / ' + q.of : '') + '</span>' : '') + '</div>' + // 오늘 소식 수는 머리줄에 (아래 알림 줄이 한 줄로 들게)
       (q ? '<div class="q-in"><div class="q-title">' + esc(q.title) + '</div><div class="q-desc" title="' + esc(q.desc) + '">' + esc(q.desc) + '</div>' + // 줄 수는 fitQuest 가 (네 줄까지, 넘치면 … · 전부는 title)
         '<div class="q-prog"><div class="bar"><div style="width:' + (q.pct * 100).toFixed(1) + '%"></div></div><b>' + progText(q) + '</b></div>' +
         '<div class="q-row"><span class="rw" title="끝내면 받는 것: ' + esc(q.reward) + '">' + I('gift', '', 's') + '<span>' + esc(q.reward) + '</span></span>' + (q.near ? '<span class="near">거의 다 됨</span>' : '') + go + '</div></div>' : '<div class="q-in"><div class="q-title">모든 퀘스트 완료</div></div>') + // 보상이 길면 버튼이 다음 줄로 (보상 글은 자르지 않음)
@@ -1420,16 +1426,17 @@
     const list = R.acts(S), jobs = list.filter(a => a.kind === 'job'), n = jobs.length, max = Math.max(0, n - JOBS_SHOWN), off = max ? clamp(ui.joff == null ? max : ui.joff, 0, max) : 0;
     return { list, jobs, n, max, off, shown: (max ? jobs.slice(off, off + JOBS_SHOWN) : jobs).concat(list.filter(a => a.kind !== 'job')) };
   }
-  function worldChips() { // 오늘의 세상 사건 · 내일 예보 (누르면 뉴스 탭 — 자세한 것은 거기에)
+  function worldChips() { // 오늘의 세상 사건 · 내일 예보 (누르면 아침 브리핑 — 자세한 것은 거기에)
     const w = R.worldView(S), now = w.now, nx = w.next;
     const tn = now ? now.kind + ': ' + now.name + ' — ' + now.sum + (now.left ? ' (' + now.left + '일 더 이어집니다)' : '') : '', tx = nx ? '내일 예보: ' + nx.name + (nx.sure ? '' : ' (' + R.accText(nx.acc) + ')') + ' — ' + nx.sum : '';
-    return (now ? '<button class="chip wchip ' + (now.type === 'holiday' ? 'good' : 'bad') + '" data-do="tab" data-arg="info" title="' + esc(tn) + '">' + I(now.icon, '', 's') + esc(now.name) + (now.left ? '<i>' + (now.left + 1) + '일</i>' : '') + '</button>' : '') +
-      (nx ? '<button class="chip wchip next" data-do="tab" data-arg="info" title="' + esc(tx) + '"><i>내일</i>' + I(nx.icon, '', 's') + esc(nx.name) + '</button>' : '');
+    return (now ? '<button class="chip wchip ' + (now.type === 'holiday' ? 'good' : 'bad') + '" data-do="brief" title="' + esc(tn) + '">' + I(now.icon, '', 's') + esc(now.name) + (now.left ? '<i>' + (now.left + 1) + '일</i>' : '') + '</button>' : '') +
+      (nx ? '<button class="chip wchip next" data-do="brief" title="' + esc(tx) + '"><i>내일</i>' + I(nx.icon, '', 's') + esc(nx.name) + '</button>' : '');
   }
   function renderToday() {
     const pg = S.slot < 3 ? jobPage() : null, wc = worldChips();
     const pager = pg && pg.max ? '<span class="jpg" title="알바 ' + pg.n + '가지 — 넷씩 보입니다(처음에는 새로 열린 일부터). ◀ ▶ 또는 키보드 ← → 로 넘깁니다"><button class="chip go" data-do="jpage" data-arg="-1"' + (pg.off <= 0 ? ' disabled' : '') + ' title="앞의 일 (←)">' + keyName('ArrowLeft') + '</button><b>일 ' + (pg.off + 1) + '~' + (pg.off + JOBS_SHOWN) + ' / ' + pg.n + '</b><button class="chip go" data-do="jpage" data-arg="1"' + (pg.off >= pg.max ? ' disabled' : '') + ' title="뒤의 일 (→)">' + keyName('ArrowRight') + '</button></span>' : '';
-    const head = '<div class="zh"><span>행동</span>' + wc + pager + '<span class="r">' +
+    const bf = briefOn() && S.day > 1 ? '<button class="chip go wchip brf" data-do="brief" title="아침 브리핑을 다시 봅니다 — 오늘 할 일 · 밤사이 시세 · 오늘 소식 · 예고">' + I('news', '', 's') + '브리핑</button>' : '';
+    const head = '<div class="zh"><span>행동</span>' + bf + wc + pager + '<span class="r">' +
       (S.buff && S.buff.nextJob ? '<span class="chip hot" title="대타: 다음 알바 일당 ×' + S.buff.nextJob + '">' + I('swap', '', 's') + '×' + S.buff.nextJob + '</span>' : '') +
       (S.slot === 2 ? '<span class="chip last-action">오늘 마지막 행동</span>' : '') + '</span></div>';
     if (S.slot >= 3) {
@@ -1464,8 +1471,8 @@
           (a.ok && !first ? '<button class="skip" data-do="skip" data-arg="' + a.id + '" title="대충: 미니게임 없이 중 강도 일당의 ' + Math.round(R.skipMult(S) * 100) + '% (' + won(sk) + ') · 체력 −' + a.hp + ' · 숙련도와 콤보는 오르지 않음">대충 ' + (num(sk).length > 9 ? cwon(sk) : jw(sk)) + '</button>' : '') + '</div>';
       }
       const st = a.kind === 'rest' ? (a.ok ? '<span class="gain">' + I('hp', '', 's') + '+' + (-a.hp) + '</span>' : '<span class="lack">' + I('lock', '', 's') + esc(a.why.split(':')[0]) + '</span>') // 일중독(양날): 할 수 있는 알바가 있으면 못 쉼
-        : a.ok ? '<span class="' + (a.hp > S.hp ? 'lack' : 'cost') + '" title="드는 체력">' + I('hp', '', 's') + '−' + a.hp + '</span><span class="sys" title="고른 종목의 내일 소식">' + I('news', '', 's') + '내일</span>' : '<span class="lack">' + I('check', '', 's') + (/읽었/.test(a.why) ? '읽음' : '체력') + '</span>';
-      return '<div class="card ' + (a.ok ? 'go' : 'off') + (a.auto ? ' auto' : '') + (a.id === rec && a.ok ? ' sug' : '') + '" ' + off + ' title="' + (a.kind === 'rest' ? '쉬기 — 체력을 채웁니다' : '공부 — 체력 ' + a.hp + '과 한 칸을 써서, 고른 종목' + (a.picks > 1 ? ' 둘' : ' 하나') + '의 내일 소식이 오르는 쪽인지 내리는 쪽인지 리포트를 봅니다 (' + Math.round(R.studyAcc(S) * 100) + '% 맞음). 공부가 쌓이면 단계가 오릅니다') + '">' + k + tag(a) + '<span class="pic">' + pic('act', a.id, !a.ok) + '</span><span class="nm">' + a.name + '</span>' +
+        : a.ok ? '<span class="' + (a.hp > S.hp ? 'lack' : 'cost') + '" title="드는 체력">' + I('hp', '', 's') + '−' + a.hp + '</span><span class="sys" title="사흘 안에 날 소식 ' + a.picks + '건의 방향을 알아낸다">' + I('news', '', 's') + '소식 ' + a.picks + '</span>' : '<span class="lack">' + I('check', '', 's') + (/이미 공부/.test(a.why) ? '공부함' : '체력') + '</span>';
+      return '<div class="card ' + (a.ok ? 'go' : 'off') + (a.auto ? ' auto' : '') + (a.id === rec && a.ok ? ' sug' : '') + '" ' + off + ' title="' + (a.kind === 'rest' ? '쉬기 — 체력을 채웁니다' : '공부 — 체력 ' + a.hp + '과 한 칸을 써서, 사흘 안에 날 소식 가운데 ' + (a.picks > 1 ? '둘' : '하나') + '이 오르는 쪽인지 내리는 쪽인지 알아냅니다 (' + Math.round(R.studyAcc(S) * 100) + '% 맞음 · 어느 소식인지는 못 고릅니다). 공부가 쌓이면 단계가 오릅니다') + '">' + k + tag(a) + '<span class="pic">' + pic('act', a.id, !a.ok) + '</span><span class="nm">' + a.name + '</span>' +
         '<span class="st">' + st + '</span>' + autoLine(a) + '</div>';
     }).join('') + '</div>';
   }
@@ -1486,9 +1493,9 @@
 
   // ── 구역 board: 투자가 열리기 전에는 로드맵, 열린 뒤에는 주식 / 코인 ──
   const TABS = ['road', 'stock', 'coin', 'info', 'realty', 'bank', 'shop'];
-  const TAB_NAME = { road: '로드맵', stock: '주식', coin: '코인', info: '뉴스·공부', realty: '부동산', bank: '은행', shop: '가게' };
-  const TAB_IC = { road: 'map', stock: 'chart', coin: 'bolt', info: 'news', realty: 'building', bank: 'bank', shop: 'cart' };
-  const TAB_TIP = { road: '로드맵 — 서울역에서 한국 최고 부자까지 열 단계', stock: '주식 — 장 보기 · 내 보유 · 종목 상세', coin: '코인 레버리지', info: '뉴스·공부 — 오늘 소식 · 내일 리포트 · 투자 공부 단계',
+  const TAB_NAME = { road: '로드맵', stock: '주식', coin: '코인', info: '공부', realty: '부동산', bank: '은행', shop: '가게' }; // 뉴스 탭은 없다 — 소식은 아침 브리핑에 (2026-11-25 "뉴스창은 따로 만들지 말고 … 공부창에는 공부로 얻을 수 있는 정보만")
+  const TAB_IC = { road: 'map', stock: 'chart', coin: 'bolt', info: 'book', realty: 'building', bank: 'bank', shop: 'cart' };
+  const TAB_TIP = { road: '로드맵 — 서울역에서 ' + TOPN + '까지 열 단계', stock: '주식 — 장 보기(종목마다 작은 차트) · 내 보유 · 종목 상세', coin: '코인 레버리지', info: '공부 — 공부로 알아낸 것 · 투자 공부 단계',
     realty: '부동산 — 시세 · 상가와 건물 (임대수익)', bank: '은행 — 신용등급 · 마이너스 통장 · 이번 일요일 정산', shop: '가게 — 사 먹기 · 옷 · 살림' };
   const tabsOpen = () => TABS.filter(t => t === 'road' || t === 'shop' || R.unlocked(S, t === 'info' ? 'stock' : t)); // 아직 못 쓰는 탭은 아예 안 보인다
   function renderBoard() {
@@ -1498,61 +1505,63 @@
     const t = ui.tab;
     const extra = t === 'coin' ? '<button class="chip go drillbtn" data-do="drill" title="코인 연습 — 진짜 돈이 아닌 ' + won(DRILL_PUT) + '으로 롱 · 숏 · 청산을 직접 눌러 봅니다 (판에는 영향 없음)">' + I('play', '', 's') + '연습</button>'
       : t === 'road' ? '<button class="chip go drillbtn" data-do="roadmap" title="로드맵을 큰 창으로 — 열 단계의 값 · 고정비 · 열리는 것을 전부">' + I('map', '', 's') + '크게 보기</button>'
-        : t === 'info' ? (() => { const w = R.worldView(S); return '<span class="chip season" title="계절은 ' + tune.season_days + '일마다 바뀝니다 (가을 → 겨울 → 봄 → 여름). 날씨는 제철에만 옵니다 — 태풍 · 폭우는 여름과 가을, 폭설 · 한파는 겨울, 황사는 봄, 폭염은 여름">' + I('calendar', '', 's') + w.seasonName + '<i>· ' + w.nextSeason + '까지 ' + w.seasonLeft + '일</i></span>'; })() : '';
+        : '';
     $('board').innerHTML = '<div class="zh tabs">' + tabs.map(k => '<button class="' + (t === k ? 'on' : ui.fresh[k] ? 'new' : '') + '" data-do="tab" data-arg="' + k + '" title="' + TAB_TIP[k] + '">' + I(TAB_IC[k], '', 's') + TAB_NAME[k] + '</button>').join('') +
       (extra ? '<span class="r">' + extra + '</span>' : '') + '</div><div class="pbody tb-' + t + '">' +
       (t === 'road' ? roadmapHtml() : t === 'stock' ? stockHtml() : t === 'coin' ? coinHtml() : t === 'info' ? infoHtml() : t === 'realty' ? realtyHtml() : t === 'bank' ? bankHtml() : shopHtml()) + '</div>';
     if (t === 'road') roadDraw($('board'));
     else if (t === 'coin') drawChart($('chart'), coinNow());
     else if (t === 'stock' && ui.sview === 'detail') drawChart($('chart'), ui.sel);
+    else if (t === 'stock') drawSparks($('board'));
     else if (t === 'realty') drawRe($('rechart'));
     ui.flash = {}; ui.coachDirty = true;
   }
   function roadDraw(el) { try { if (window.PXUI) window.PXUI.road(el.querySelector('.ladder.ten')); } catch (e) { /* 길 그림이 없어도 칸은 읽힌다 */ } }
-  function roadmapHtml(full) { // 열 단계(다섯씩 두 줄): 지금 위치 · 열리는 것 · 값(또는 입주 기준) · 주 고정비, 다음 단계에 옮기기 · 사기 · 선언 (판 자리와 로드맵 창이 같이 씀)
+  function roadmapHtml(full) { // 열 단계(다섯씩 두 줄): 지금 위치 · 열리는 것 · 값(또는 보증금) · 주 고정비, 다음 단계에 옮기기 · 사기 · 선언 (판 자리와 로드맵 창이 같이 씀)
     // 판 자리(full 아님)에서는 지금 · 다음만 다 보이고, 지나온 곳은 이름만, 먼 곳은 값 한 줄만 흐리게. 로드맵 창은 전부
+    // 서울역 → 찜질방 → 고시원 → 원룸 → 전세(여기까지 옮긴다) → 아파트(첫 내 집 = 1막 끝) → 주택 → 별장 · 호텔(살던 집을 둔 채 더 산다) → 끝
     const row = (ic, title, html, c) => '<div class="rr' + (c ? ' ' + c : '') + '" title="' + title + '">' + I(ic, '', 's') + '<span>' + html + '</span></div>';
     const sleep = t => row('bed', '자면 돌아오는 체력', '잠 +' + tune[R.HOMES[t].sleep]);
     const dep = (n, name) => row('wallet', (name || '보증금') + ' ' + won(n) + ' — 나갈 때 돌려받는 돈입니다 (순자산에 그대로 남음)', (name ? name + ' ' : '') + num(n), 'need'); // 보증금: 걸어 두는 돈 (돌려받는다는 말은 설명과 창 머리글에)
-    const week = t => row('bill', '고정비: 매주 일요일 밤' + (t >= 5 ? ' (대출이 있으면 원리금도 함께)' : t === 4 ? ' (관리비 · 세금)' : t === 3 ? ' — 월세 ' + won(R.weekCost(S, 3, 'rent')) + ' · 전세 ' + won(R.weekCost(S, 3, 'jeonse')) + ' (끼니 포함)' : ' (끼니 포함)'), '주 ' + num(R.weekCost(S, t, t === S.tier ? '' : 'rent')));
-    const cv = R.creditView(S), jt = t => (R.HOMES[t].lease.indexOf('jeonse') >= 0 ? ' 전세 보증금은 값의 ' + Math.round(tune.jeonse_ratio * 100) + '%.' : '');
-    const price = t => row('key', t === 4 ? '값 — 현금으로만 삽니다 (부동산 시세를 따라 움직입니다)' : '값 — 부동산 시세를 따라 움직입니다. 대출은 신용등급에 따라(지금 ' + cv.grade + '등급 = 값의 ' + Math.round(cv.ltv * 100) + '%까지).' + jt(t) + ' 살던 집은 그때 시세에 팔려 보태집니다', num(R.homePrice(S, t)), 'need');
+    const week = t => row('bill', '고정비: 매주 일요일 밤' + (t >= OWN ? ' (대출이 있으면 원리금도 함께' + (R.HOMES[t].add ? ' · 가진 집 전부의 몫' : '') + ')' : t === 4 ? ' (관리비 · 생활비 — 월세가 없다)' : t === 3 ? ' (월세 · 끼니 포함)' : ' (끼니 포함)'), '주 ' + num(R.weekCost(S, t)));
+    const cv = R.creditView(S);
+    const price = t => row('key', '값 — 부동산 시세를 따라 움직입니다. 대출은 신용등급에 따라(지금 ' + cv.grade + '등급 = 값의 ' + Math.round(cv.ltv * 100) + '%까지). ' + (R.HOMES[t].add ? '살던 집은 팔지 않고 더 삽니다' : t === OWN ? '전세 보증금은 돌려받아 보태집니다' : '살던 집은 그때 시세에 팔려 보태집니다'), num(R.homePrice(S, t)), 'need');
     const rows = t => t === 0 ? [row('meal', '끼니: 하루 ' + won(R.mealCost(S)), '끼니 ' + num(R.mealCost(S))), sleep(0)]
       : t === 1 ? [row('cash', '하룻밤 요금 (밤마다)', '하룻밤 ' + num(R.saunaCost(S))), sleep(1)]
-        : t === 2 ? [dep(tune.gosiwon_dep, '예치금'), week(2)] : t === 3 ? [dep(tune.oneroom_dep, '보증금'), week(3)].concat(full ? [row('wallet', '전세로 들어가면: 보증금 ' + won(tune.oneroom_jeonse) + ' (나갈 때 돌려받음) · 일요일 밤마다 ' + won(R.weekCost(S, 3, 'jeonse')), '전세 ' + cwon(tune.oneroom_jeonse) + '·주 ' + cwon(R.weekCost(S, 3, 'jeonse')))] : [])
+        : t === 2 ? [dep(tune.gosiwon_dep, '예치금'), week(2)] : t === 3 ? [dep(tune.oneroom_dep, '보증금'), week(3)] : t === 4 ? [dep(tune.jeonse_dep, '보증금'), week(4)]
           : t <= 8 ? [price(t), week(t)]
-            : [row('crown', '호텔에 살면서 순자산이 이만큼 되면 선언합니다', num(tune.top_worth), 'need'), row('wallet', '값이 아니라 순자산 기준 (현금 + 투자 + 집 − 대출)', '순자산 기준')];
+            : [row('crown', '호텔까지 사고 순자산이 이만큼 되면 선언합니다', num(tune.top_worth), 'need'), row('wallet', '값이 아니라 순자산 기준 (현금 + 투자 + 가진 집 − 대출)', '순자산 기준')];
     const open = (svg, title, big) => '<span' + (big ? ' class="big"' : '') + ' title="' + title + '">' + svg + '</span>'; // big = 알바 · 종목 그림(32×32)은 제 크기로
     const chip = (ic, text, title) => '<span class="oc" title="' + title + '">' + I(ic, '', 's') + '<b>' + text + '</b></span>'; // 판 자리에서는 아이콘만 (이름은 title)
     const opens = t => t === 0 ? open(art('job', 'flyer'), '전단지 알바', 1) + open(art('job', 'loading'), '상하차 알바', 1)
-      : t === 1 ? open(art('job', 'store'), '편의점 알바', 1) + open(art('icon', 'chart'), '주식 계좌') + open(art('icon', 'book'), '공부(리포트)')
+      : t === 1 ? open(art('job', 'store'), '편의점 알바', 1) + open(art('icon', 'chart'), '주식 계좌') + open(art('icon', 'book'), '공부')
         : t === 2 ? open(art('job', 'delivery'), '배달 알바', 1) + open(art('icon', 'bank'), '은행 (신용 · 마이너스 통장)')
           : t === 3 ? open(art('asset', 'coin'), '코인', 1) + open(art('icon', 'building'), '부동산 (상가)')
-            : t <= 8 ? chip('rocket', R.BIZ[t - 3].name, '사업 ' + (t - 3) + '단계 ' + R.BIZ[t - 3].name + ' — 일당 ×' + num(Math.pow(tune.biz_mult, t - 3))) + (t === 5 ? chip('bill', '대출', '주담대: 신용등급에 따라 값의 ' + Math.round(tune.ltv_6 * 100) + '~' + Math.round(tune.ltv_1 * 100) + '%까지 · ' + tune.loan_weeks + '회에 나눠 갚음') : '')
-              : chip('trophy', '엔딩', '한국 최고 부자 선언 — 이 판의 끝');
+            : t <= 8 ? chip('rocket', R.BIZ[t - 3].name, '사업 ' + (t - 3) + '단계 ' + R.BIZ[t - 3].name + ' — 일당 ×' + num(Math.pow(tune.biz_mult, t - 3))) + (t === OWN ? chip('bill', '대출', '주담대: 신용등급에 따라 값의 ' + Math.round(tune.ltv_6 * 100) + '~' + Math.round(tune.ltv_1 * 100) + '%까지 · ' + tune.loan_weeks + '회에 나눠 갚음') : R.HOMES[t].add ? chip('plus', '더 사기', '살던 집은 그대로 두고 한 채 더 삽니다') : '')
+              : chip('trophy', '엔딩', TOPN + ' 선언 — 이 판의 끝');
     const bar = p => '<div class="bar"><div style="width:' + (clamp(p, 0, 1) * 100).toFixed(1) + '%"></div></div>';
     const why = (ic, amt, title) => '<div class="why" title="' + esc(title) + '">' + I(ic, '', 's') + num(amt) + ' 더</div>';
+    const g = R.goalView(S), est = R.estView(S).map(e => e.tier);
     return '<div class="ladder ten' + (full ? ' full' : '') + '">' + R.HOMES.map((h, t) => {
-      const next = t === S.tier + 1, past = t < S.tier, here = t === S.tier;
+      const next = t === S.tier + 1, past = t < S.tier, here = t === S.tier, mine = past && est.indexOf(t) >= 0; // mine: 지나왔지만 여전히 가진 집 (별장 · 호텔을 더 산 뒤의 주택 · 별장)
       let foot;
-      if (here) foot = full ? '<div class="why sys">' + I('check', '', 's') + '지금 사는 곳' + (R.leaseOf(S) ? ' · ' + R.LEASE[R.leaseOf(S)] : '') + '</div>' : ''; // 그림 칸에는 내 모습이 서 있다
-      else if (past) foot = full ? '<div class="why">' + I('check', '', 's') + '지나옴</div>' : '';
-      else if (next && t <= 3) {
-        const info = R.moveInfo(S, t), alt = t === 3 ? R.moveInfo(S, 3, 'jeonse') : null, lack = Math.max(0, info.need - info.have);
-        foot = info.ok || (alt && alt.ok) ? '<button class="btn main" data-do="move" data-arg="' + t + '">' + I('door') + '옮기기</button>'
+      if (here) foot = full ? '<div class="why sys">' + I('check', '', 's') + (t >= OWN ? '가진 집' : '지금 사는 곳') + (R.leaseOf(S) ? ' · ' + R.LEASE[R.leaseOf(S)] : '') + '</div>' : ''; // 그림 칸에는 내 모습이 서 있다
+      else if (past) foot = full ? '<div class="why' + (mine ? ' sys' : '') + '">' + I('check', '', 's') + (mine ? '가진 집' : '지나옴') + '</div>' : '';
+      else if (next && t < OWN) {
+        const info = R.moveInfo(S, t), lack = Math.max(0, info.need - info.have);
+        foot = info.ok ? '<button class="btn main" data-do="move" data-arg="' + t + '">' + I('door') + '옮기기</button>'
           : (t >= 2 ? bar(info.have / info.need) : '') + why('cash', lack, (t === 1 ? '현금 ' : '보증금에 ') + won(lack) + ' 더 — ' + info.why);
       } else if (next && t <= 8) {
-        const info = R.homeInfo(S, t), g = R.goalView(S);
-        foot = g.canBuy ? '<button class="btn warm" data-do="house" title="' + h.name + ' — ' + (t === 4 ? '현금으로만' : '전세 · 대출을 고르는 창') + '">' + I('key') + (t === 4 ? '사기' : '들어가기') + '</button>'
-          : bar(g.need ? S.cash / g.need : 1) + why('cash', g.need - S.cash, (t === 4 ? '현금으로만 삽니다. ' : '전세로 들어가거나 대출을 최대로 끼면 ') + '현금 ' + won(g.need) + '이 있어야 합니다 — ' + info.why);
+        const info = R.homeInfo(S, t);
+        foot = g.canBuy ? '<button class="btn warm" data-do="house" title="' + h.name + ' — 대출을 고르는 창' + (h.add ? ' (살던 집은 그대로)' : '') + '">' + I('key') + '사기</button>'
+          : bar(g.need ? S.cash / g.need : 1) + why('cash', g.need - S.cash, '대출을 최대로 끼면 현금 ' + won(g.need) + '이 있어야 합니다 — ' + info.why);
       } else if (next) {
-        const g = R.goalView(S);
         foot = g.canBuy ? '<button class="btn warm" data-do="top">' + I('crown') + '선언</button>' : bar(g.pct) + why('wallet', g.price - g.have, '순자산이 ' + won(g.price - g.have) + ' 더 있어야 선언합니다');
       } else foot = ''; // 아직 먼 단계: 자물쇠는 그림 칸 모서리에 (칸 아래에 따로 두면 아랫줄 것처럼 보임)
       const all = rows(t), show = full || here || (next && t < 9) ? all : past ? null : all.slice(0, 1);
-      const cond = next && t >= 5 && t <= 8 && (full || R.goalView(S).canBuy) ? row('cash', '들어가는 조건: 전세로 가거나 대출을 최대로 끼면 지금 현금 ' + won(R.goalView(S).need) + ' (살던 집을 판 돈 · 돌려받는 보증금 포함)', (full ? '현금 ' : '') + num(R.goalView(S).need) + '부터', 'need') : ''; // 다음 집에 들어가는 조건
-      const big = t >= 4 ? (t === 9 ? tune.top_worth : R.homePrice(S, t)) : 0; // 1억이 넘는 값은 그림 위에 "100억" 길잡이 (자리를 더 쓰지 않게)
-      const flag = here ? '<span class="mehere" title="지금 여기 — ' + esc(S.name) + ' 님이 사는 곳">' + art('hero') + '</span>' : next ? '<span class="flag chip hot" title="다음 목표">다음 목표</span>' : ''; // 지금 사는 칸에는 글자 대신 내 모습이 서 있다 (입은 옷 그대로)
+      const cond = next && t >= OWN && t <= 8 && (full || g.canBuy) ? row('cash', '사는 조건: 대출을 최대로 끼면 지금 현금 ' + won(g.need) + (h.add ? ' (살던 집은 팔지 않습니다)' : ' (살던 집을 판 돈 · 돌려받는 보증금 포함)'), (full ? '현금 ' : '') + (full && g.need >= 1e7 ? cwon(g.need) : num(g.need)) + '부터', 'need') : ''; // 다음 집을 사는 조건 (큰 창에서는 "현금"을 붙이고, 천만이 넘으면 "3,814만"처럼 — 칸 너비를 넘지 않게)
+      const big = t >= OWN ? (t === 9 ? tune.top_worth : R.homePrice(S, t)) : 0; // 1억이 넘는 값은 그림 위에 "100억" 길잡이 (자리를 더 쓰지 않게)
+      const flag = here ? '<span class="mehere" title="지금 여기 — ' + esc(S.name) + ' 님' + (t >= 7 ? '이 가진 가장 큰 집' : '이 사는 곳') + '">' + art('hero') + '</span>' : next ? '<span class="flag chip hot" title="다음 목표">다음 목표</span>' : ''; // 지금 사는 칸에는 글자 대신 내 모습이 서 있다 (입은 옷 그대로)
       const far = !(here || past || next);
       return '<div class="rung ' + (here ? 'here' : past ? 'past' : next ? 'next' : 'far') + '" style="--gr:' + (t < 5 ? 1 : 2) + ';--gc:' + (t < 5 ? t + 1 : 10 - t) + '"><div class="th">' + flag + art('thumb', t, far) + (far ? '<span class="lk" title="앞 단계부터 — 아직 잠김">' + art('icon', 'lock') + '</span>' : '') + (big >= 1e8 && !here ? '<span class="eok" title="' + won(big) + '">' + eok(big) + '</span>' : '') + '</div>' + // 윗줄 1→5, 아랫줄은 오른쪽부터 6→10 (S자 길). 아직 먼 단계는 회색 그림 + 모서리 자물쇠
         (show ? '<div class="opens">' + opens(t) + '</div>' : '') + '<div class="in"><div class="nm">' + h.name + '</div>' +
@@ -1566,40 +1575,37 @@
     const gap = (S.market.gap || {})[n.asset];
     return '<div class="nitem"><span class="src ' + n.src + '" title="' + n.srcName + ' — ' + n.srcNote + '">' + n.srcName + '<span class="rel">' + [1, 2, 3].map(k => '<i class="' + (REL[n.src] >= k ? 'on' : '') + '"></i>').join('') + '</span></span>' + arrow(n.dir, n.dir > 0 ? '호재' : '악재') +
       '<span class="tx" title="' + esc(n.head) + '">' + esc(n.head) + '</span>' + (gap ? '<span class="gp ' + cls(gap) + '" title="밤사이 장 전에 이미 값에 들어간 만큼">밤사이 ' + pct(gap, 0) + '</span>' : '') +
-      (n.report ? '<span class="rep ' + cls(n.report) + '" title="' + (BY[n.by] || '리포트') + ': 이 소식은 진짜로는 ' + (n.report > 0 ? '오르는' : '내리는') + ' 쪽">' + (BY[n.by] || '리포트') + I(n.report > 0 ? 'up' : 'down', '', 's') + '</span>' : '') + '</div>';
+      (n.report ? '<span class="rep ' + cls(n.report) + '" title="' + (BY[n.by] || '공부') + '로 알아낸 것: 이 소식은 진짜로는 ' + (n.report > 0 ? '오르는' : '내리는') + ' 쪽">' + (BY[n.by] || '공부') + I(n.report > 0 ? 'up' : 'down', '', 's') + '</span>' : '') + '</div>';
   };
   const visNews = () => R.todayNews(S).filter(n => n.asset !== 'coin' || R.unlocked(S, 'coin'));
-  function infoHtml() { // 뉴스·공부: 왼쪽 = 오늘 소식, 오른쪽 = 투자 공부(단계 · 다음에 열리는 것) + 내일 리포트
-    const today = visNews(), intel = R.intelView(S), k = R.knowView(S), coin = R.unlocked(S, 'coin'), act = R.acts(S).find(a => a.kind === 'study');
+  const hintWhat = h => (h.kind === 'news' ? (h.dir > 0 ? '오르는 쪽' : '내리는 쪽') : h.kind === 'ht' ? (h.dir > 0 ? '진짜 쪽' : '털기 쪽') : (h.dir > 0 ? '흥행 쪽' : '혹평 쪽')); // 알아낸 것 한마디
+  const hintRow = (h, acc) => { // 알아낸 것 한 줄: 언제 · 종목 · 어느 쪽 · 어디서 알았나 (누르면 그 종목의 주문 화면)
+    const when = h.kind === 'news' ? '<span class="hw' + (h.in <= 0 ? ' today' : '') + '">' + h.when + '</span>' : '<span class="hw sp">' + (h.kind === 'ht' ? '매집' : '신작') + '</span>';
+    const tip = h.text + ' — ' + (BY[h.by] || '공부') + (h.by === 'study' ? ' (' + Math.round(acc * 100) + '% 맞음)' : '') + (h.head ? ' · 뜬 소식: ' + h.head : h.kind === 'news' ? ' · 아직 안 뜬 소식 (값에 들어가기 전)' : '') + (h.stale ? ' · 이미 움직였습니다 (맞았는지는 곧 알려 줍니다)' : '') + ' · 누르면 주문 화면';
+    return '<button class="nitem hint' + (h.stale ? ' stale' : '') + '" data-do="asset" data-arg="' + h.asset + '" title="' + esc(tip) + '">' + when + '<span class="em">' + art('asset', h.asset) + '</span><span class="tx">' + esc(h.name) + '</span>' +
+      '<span class="hd ' + cls(h.dir) + '">' + I(h.dir > 0 ? 'up' : 'down', '', 's') + hintWhat(h) + '</span>' + (h.by !== 'study' ? '<span class="rep">' + (BY[h.by] || '') + '</span>' : '') + (h.kind === 'news' && !h.pub ? '<span class="hn" title="아직 뜨지 않은 소식입니다 — 값에 들어가기 전">미리</span>' : '') + '</button>';
+  };
+  function infoHtml() { // 공부 탭: 왼쪽 = 공부로 알아낸 것(다가올 소식의 방향 · 매집 · 신작 · 부동산 전망 · 속보 경보), 오른쪽 = 투자 공부 단계와 공부하기. 소식 자체는 아침 브리핑에 있다
+    const hv = R.hintsView(S), k = R.knowView(S), act = R.acts(S).find(a => a.kind === 'study');
     const nm = id => R.ASSETS.find(a => a.id === id).name;
     const alerts = k.lv >= 5 ? S.market.shocks.filter(x => x.day === S.day && x.slot >= S.slot && R.visible(S, x.asset)) : []; // 속보 경보: 아직 안 터진 오늘의 속보 (종목만, 방향은 모름)
-    const wv = R.worldView(S), wl = (x, lab, c2, tip) => '<div class="nitem ht wline ' + c2 + '" title="' + esc(tip) + '"><span class="src">' + lab + '</span>' + I(x.icon, '', 's') + '<b>' + esc(x.name) + '</b><span class="tx">' + esc(x.sum) + '</span></div>';
-    const world = (wv.now ? wl(wv.now, wv.now.kind + (wv.now.left ? ' ' + (wv.now.left + 1) + '일' : ''), wv.now.type === 'holiday' ? 'good' : 'bad', wv.now.kind + ': ' + wv.now.head + ' — ' + wv.now.sum + (wv.now.left ? ' (' + wv.now.left + '일 더 이어집니다)' : '') + '. 시세에는 아침에 이미 들어갔습니다') : '') +
-      (wv.next ? wl(wv.next, '내일 예보', 'next', '내일 예보: ' + wv.next.name + (wv.next.sure ? '' : ' — ' + R.accText(wv.next.acc) + '. 빗나가면 아무 일도 없습니다') + '. 시세에는 예보가 뜬 오늘 아침에 믿을 만한 만큼 이미 들어갔습니다') : '');
-    const cap = Math.max(4, 12 - (wv.now ? 1 : 0) - (wv.next ? 1 : 0) - alerts.length), mineFirst = today.slice().sort((p, q) => (S.hold[q.asset] && S.hold[q.asset].units > 0 ? 1 : 0) - (S.hold[p.asset] && S.hold[p.asset].units > 0 ? 1 : 0)); // 소식이 많은 날은 든 종목부터, 넘치는 것은 "외 N건"
-    const seen = mineFirst.length > cap ? mineFirst.slice(0, cap - 1) : mineFirst, more = mineFirst.slice(seen.length);
-    const left = '<h4 title="오늘 소식 — 점이 많을수록 믿을 만합니다 (공시 · 기사 · 찌라시). 오늘 소식은 아침 장 전에 믿을 만한 만큼 이미 값에 들어갔습니다">' + I('news', '', 's') + '오늘 소식<span class="pre">아침 값에 이미 들어감 — 보고 사면 늦음</span></h4>' + world +
-      (today.length ? seen.map(newsLine).join('') + (more.length ? '<div class="nitem dim more" title="' + esc(more.map(n => n.head).join(' · ')) + '">' + I('news', '', 's') + '<span class="tx">외 ' + more.length + '건 — ' + esc(more.map(n => n.name).join(' · ')) + '</span></div>' : '') : world ? '' : '<div class="nitem dim">조용함</div>') +
-      alerts.map(x => '<div class="nitem alert" title="공부 5단계: 오늘 이 종목에 예고 없는 큰 소식이 터질 수 있습니다 (오를지 내릴지는 모릅니다)">' + I('warn', '', 's') + '<span class="tx">속보 경보 — ' + esc(nm(x.asset)) + '</span></div>').join('');
-    let rep;
-    if (intel && intel.assets.length) { // 공부한 종목만: 소식이 있으면 리포트가 본 방향, 없으면 조용함, 한탕바이오 · 꿀잼게임즈는 기울기
-      rep = intel.assets.filter(id => id !== 'coin' || coin).map(id => {
-        if (id === 'hantang') return '<div class="nitem ht" title="한탕바이오 — 리포트를 읽은 때 기준. 매집 알림은 진짜 · 가짜에 똑같이 뜹니다"><span class="em">' + art('asset', 'hantang') + '</span><span class="tx ' + (intel.ht && intel.ht.stale ? 'dim' : 'warm') + '">' + esc(R.htText(intel.ht) || '조용합니다') + '</span></div>';
-        if (id === 'game') return '<div class="nitem ht" title="꿀잼게임즈 — 신작을 발표한 뒤에만 흥행 쪽 · 혹평 쪽 기울기가 보입니다"><span class="em">' + art('asset', 'game') + '</span><span class="tx ' + (intel.gm && intel.gm.stale ? 'dim' : 'warm') + '">' + esc(R.gmText(intel.gm) || '신작 소식이 없습니다') + '</span></div>';
-        const its = intel.items.filter(i => i.asset === id);
-        return its.length ? its.map(i => '<div class="nitem"><span class="em">' + art('asset', i.asset) + '</span><span class="tx">' + i.name + '</span>' + arrow(i.dir) + '<span class="' + cls(i.dir) + '">' + (i.dir > 0 ? '오르는' : '내리는') + ' 쪽</span></div>').join('')
-          : '<div class="nitem"><span class="em">' + art('asset', id) + '</span><span class="tx">' + nm(id) + '</span><span class="dim">소식 없음</span></div>';
-      }).join('');
-    } else rep = '<div class="nitem dim">' + I('lock', '', 's') + '오늘 공부하면 여기에 뜹니다</div>';
-    const pcA = Math.round(k.acc * 100), bar = k.next ? (k.xp - k.from) / (k.next - k.from) : 1;
+    const fc = R.unlocked(S, 'realty') ? R.propView(S).forecast : null; // 부동산 전망 (공부 4단계부터)
+    const pcA = Math.round(k.acc * 100), cap = 11 - alerts.length - (fc ? 1 : 0), seen = hv.length > cap ? hv.slice(0, cap - 1) : hv, more = hv.length - seen.length; // 칸에 열한 줄까지 (부동산 전망 · 속보 경보의 줄을 뺀 만큼)
+    const left = '<h4 title="공부 · 귀띔 · 리딩방으로 알아낸 것 — 그 소식이 진짜로는 값을 어느 쪽으로 움직일지 (공부는 ' + pcA + '% 맞음). 시세는 소식 말고도 출렁입니다. 맞았는지는 그 소식의 날 밤 정산에서 알려 줍니다">' + I('eye', '', 's') + '알아낸 것<span class="pre">공부 ' + pcA + '% 맞음 · 맞았는지는 그날 밤에</span></h4>' +
+      (hv.length ? seen.map(h => hintRow(h, k.acc)).join('') + (more ? '<div class="nitem dim more">' + I('eye', '', 's') + '<span class="tx">외 ' + more + '건</span></div>' : '')
+        : '<div class="nitem dim ht">' + I('lock', '', 's') + '<span class="tx">아직 알아낸 것이 없습니다. 공부하면 사흘 안에 날 소식 하나가 오르는 쪽인지 내리는 쪽인지 알아냅니다.</span></div>') +
+      (fc ? '<div class="nitem ht" title="공부 4단계: 다음 일요일 밤 부동산 시세가 오를지 내릴지 (' + Math.round(fc.acc * 100) + '% 맞음) — 집값 · 가진 집 · 상가 · 뚝딱건설이 따라갑니다"><span class="hw sp">일요일</span>' + I('building', '', 's') + '<span class="tx">부동산 시세</span><span class="hd ' + cls(fc.dir) + '">' + I(fc.dir > 0 ? 'up' : 'down', '', 's') + (fc.dir > 0 ? '오르는 쪽' : '내리는 쪽') + '</span></div>' : '') +
+      alerts.map(x => '<button class="nitem alert" data-do="asset" data-arg="' + x.asset + '" title="공부 5단계: 오늘 이 종목에 예고 없는 큰 소식이 터질 수 있습니다 (오를지 내릴지는 모릅니다)"><span class="hw today">오늘</span>' + I('warn', '', 's') + '<span class="tx">속보 경보 — ' + esc(nm(x.asset)) + '</span></button>').join('');
+    const bar = k.next ? (k.xp - k.from) / (k.next - k.from) : 1;
     const steps = k.list.map(x => '<span class="ks' + (x.got ? ' got' : '') + (x.lv === k.lv ? ' now' : '') + '" title="' + x.lv + '단계 ' + x.name + ' (공부 ' + x.at + '번) — ' + x.gain + '">' + x.lv + '</span>').join('');
-    const go = act && act.ok ? '<button class="btn main small studygo" data-do="study" title="한 칸과 체력 ' + act.hp + '을 써서 공부합니다 — 리포트 ' + k.picks + '종목 + 공부 횟수 1">' + I('book', '', 's') + '공부하기 <i>' + I('hp', '', 's') + '−' + act.hp + '</i></button>'
-      : '<span class="dim studyno">' + (act ? (/읽었/.test(act.why) ? '오늘은 이미 공부했습니다' : S.slot >= 3 ? '오늘 칸을 다 썼습니다' : '체력이 모자랍니다') : '') + '</span>';
+    const go = act && act.ok ? '<button class="btn main small studygo" data-do="study" title="한 칸과 체력 ' + act.hp + '을 써서 공부합니다 — 사흘 안에 날 소식 ' + k.picks + '건의 방향 + 공부 횟수 1 (어느 소식인지는 못 고릅니다)">' + I('book', '', 's') + '공부하기 <i>' + I('hp', '', 's') + '−' + act.hp + '</i></button>'
+      : '<span class="dim studyno">' + (act ? (/이미 공부/.test(act.why) ? '오늘은 이미 공부했습니다' : S.slot >= 3 ? '오늘 칸을 다 썼습니다' : '체력이 모자랍니다') : '') + '</span>';
     const right = '<div class="know" title="투자 공부 — 공부한 횟수가 쌓여 단계가 오릅니다. 지금 ' + k.lv + '단계 ' + k.name + ' (공부 ' + k.xp + '번)"><div class="kh">' + I('book') + '<b>투자 공부</b><em>' + k.lv + '단계 · ' + k.name + '</em><span class="steps">' + steps + '</span></div>' +
       '<div class="kbar"><div class="bar"><div style="width:' + (clamp(bar, 0, 1) * 100).toFixed(0) + '%"></div></div><b>' + (k.next ? k.xp + ' / ' + k.next + '번' : '다 배움') + '</b></div>' +
-      '<div class="kl"><span title="리포트가 맞을 확률">리포트 <b>' + pcA + '%</b> 맞음</span><span title="한 번 공부에 읽는 종목 수">한 번에 <b>' + k.picks + '종목</b></span></div>' +
+      '<div class="kl"><span title="알아낸 방향이 맞을 확률"><b>' + pcA + '%</b> 맞음</span><span title="한 번 공부에 알아내는 소식 수">한 번에 <b>소식 ' + k.picks + '건</b></span><span title="알아낼 수 있는 것은 내일부터 이만큼 뒤의 소식까지"><b>' + R.newsAhead() + '일</b> 앞까지</span></div>' +
       (k.next ? '<div class="kn" title="다음 단계에서 열리는 것">' + I('gift', '', 's') + '<span>' + (k.lv + 1) + '단계 ' + k.nextName + ': ' + esc(k.nextGain) + '</span></div>' : '') + '</div>' +
-      '<h4 title="공부한 종목의 내일 소식이 오르는 쪽인지 내리는 쪽인지 (리포트 · ' + pcA + '% 맞음). 시세는 소식 말고도 출렁입니다. 맞았는지는 밤 정산에서 알려 줍니다">' + I('eye', '', 's') + '내일 리포트' + go + '</h4>' + rep;
+      '<h4 title="공부 한 번 = 한 칸 · 체력 ' + tune.study_hp + '. 종목은 고르지 않습니다 — 사흘 안에 날 소식 가운데 아무거나">' + I('book', '', 's') + '공부' + go + '</h4>' +
+      '<div class="nitem dim ht">' + I('info', '', 's') + '<span class="tx">어느 소식을 알아낼지는 고를 수 없습니다. 아직 뜨지 않은 소식이면 값에 들어가기 전에 먼저 살 수 있습니다. 오늘의 소식 · 예고는 "브리핑"에.</span></div>';
     return '<div class="info2"><div class="icol news">' + left + '</div><div class="icol study">' + right + '</div></div>';
   }
 
@@ -1624,11 +1630,28 @@
     const badge = x.id === 'hantang' && R.htAlert(S) ? '<i class="vol" title="오늘 거래량 알림 — 누군가 사 모으는 중 (진짜면 급등, 아니면 폭락)">' + I('up', '', 's') + '거래량</i>'
       : x.id === 'game' && R.gmAlert(S) ? '<i class="vol" title="신작 출시를 앞두고 있습니다 — 흥행이면 급등, 혹평이면 급락">' + I('warn', '', 's') + '신작</i>' : '<i>' + x.tag + '</i>';
     const hot = badge.indexOf('class="vol"') >= 0, mark = c3 && x.units > 0 && hot ? badge.replace(/(거래량|신작)<\/i>$/, '</i>') : ''; // 세 줄 칸에서 든 종목: 둘째 줄이 수량이라 딱지 자리가 없다 — 알림만은 이름 옆에 아이콘으로 (가장 필요한 사람에게 안 보이면 안 된다)
+    const chg = '<span class="chg ' + (d == null ? 'dim' : cls(d)) + '" title="오늘 시세 움직임 (내 손익 아님)">' + (d == null ? '' : c3 ? pct0(d) : '오늘 ' + pct(d, 1)) + '</span>'; // 세 줄 칸에서는 작은 차트 바로 아래에 숫자만 (둘째 줄은 내 수량 · 손익이 다 쓴다 — 가장 긴 "12,345주 −24%"가 잘리지 않게)
     return '<button class="arow' + (x.units > 0 ? ' mine' : '') + (f > 0 ? ' flash-up' : f < 0 ? ' flash-down' : '') + '" data-do="sel" data-arg="' + x.id + '" title="' + esc(x.name + ' — ' + x.hint + ' (누르면 차트와 주문)') + '"><span class="em">' + art('asset', x.id) + '</span><span class="bd">' +
       '<span class="l1"><span class="nm">' + x.name + (c3 ? mark : badge) + '</span><span class="px">' + pxText(x.id) + '</span></span>' +
       '<span class="l2"><span class="mine' + (x.units > 0 ? '' : ' dim') + '">' + (n ? '<span class="' + cls(n.dir) + '" title="오늘 소식: ' + esc(n.head) + ' (' + n.srcName + ')">' + I('news', '', 's') + '</span>' : '') +
       (x.units > 0 ? '<span title="내가 가진 수량 · 산 값 대비 손익 ' + sign(x.pnl) + '">' + (c3 ? '' : '내 것 ') + unitsText(x.units) + ' <em class="' + cls(x.pnl) + '">' + (c3 ? pct0(x.pct) : pct(x.pct, 1)) + '</em></span>' : c3 ? '<span class="tg" title="이 종목은 가진 것이 없습니다">' + badge + '</span>' : '<span title="이 종목은 가진 것이 없습니다">내 것 없음</span>') + '</span>' +
-      '<span class="chg ' + (d == null ? 'dim' : cls(d)) + '" title="오늘 시세 움직임 (내 손익 아님)">' + (d == null ? '' : '오늘 ' + (c3 ? pct0(d) : pct(d, 1))) + '</span></span></span></button>';
+      (c3 ? '' : chg) + '</span></span>' +
+      '<span class="spk" title="지난 열흘의 값 (' + pct(sparkChg(x.id), 1) + ')' + (c3 ? ' · 아래 숫자는 오늘 움직임' : '') + '"><canvas class="spark" data-id="' + x.id + '" width="' + (c3 ? 96 : 136) + '" height="' + (c3 ? 40 : 68) + '"></canvas>' + (c3 ? chg : '') + '</span></button>'; // 캔버스는 보이는 크기의 꼭 2배 (점이 뭉개지지 않게)
+  }
+  const SPARK_N = 31; // 작은 차트의 점 수: 지난 열흘(하루 세 칸) + 지금
+  const sparkChg = id => { const h = S.market.hist[id], a = h[Math.max(0, h.length - SPARK_N)]; return a ? S.market.px[id] / a - 1 : 0; };
+  function drawSparks(root) { // 장 보기의 작은 차트들: 2px 점으로 찍은 선 (오른 종목은 빨강, 내린 종목은 파랑 — 큰 차트와 같은 약속), 시작 값의 점선
+    for (const cv of root.querySelectorAll('canvas.spark')) {
+      const h = S.market.hist[cv.dataset.id]; if (!h) continue;
+      const pts = h.slice(-SPARK_N), n = pts.length, c = cv.getContext('2d'), W = cv.width, H = cv.height, u = 4;
+      let lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts); const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
+      const X = i => u + (W - 2 * u - u) * i / Math.max(1, n - 1), Y = v => H - u - (H - 3 * u) * (v - lo) / (hi - lo), q = v => Math.round(v / u) * u;
+      c.clearRect(0, 0, W, H);
+      c.fillStyle = PX.d; for (let x = 0; x < W; x += 3 * u) c.fillRect(x, q(Y(pts[0])), u, u / 2); // 시작 값
+      const up = pts[n - 1] >= pts[0]; c.fillStyle = up ? PX.r : PX.b;
+      for (let i = 1; i < n; i++) { const xa = X(i - 1), ya = Y(pts[i - 1]), xb = X(i), yb = Y(pts[i]), k = Math.max(1, Math.ceil(Math.max(Math.abs(xb - xa), Math.abs(yb - ya)) / u)); for (let j = 0; j <= k; j++) c.fillRect(q(xa + (xb - xa) * j / k), q(ya + (yb - ya) * j / k), u, u); }
+      c.fillStyle = up ? PX.R : PX.B; c.fillRect(q(X(n - 1)) - u / 2, q(Y(pts[n - 1])) - u / 2, 2 * u, 2 * u); // 지금 값
+    }
   }
   function mineHtml(hv) { // 내 보유: 가진 종목만. 칸마다 수량 · 평가액 / 산 값 · 손익
     const rows = hv.rows.filter(r => r.units > 0), lv = hv.lev;
@@ -1763,14 +1786,14 @@
       : '<div class="bcol"><h4>' + I('calendar', '', 's') + '일요일 정산</h4><div class="bl dim"><span>아직 매주 나가는 돈이 없습니다. 고시원부터 일요일 밤마다 고정비가 나갑니다.</span></div></div>';
     return '<div class="bank3">' + credit + cl + due + '</div>';
   }
-  // ── 가게 탭: 사 먹기(하루 한 번) · 옷(입은 한 벌만 효과) · 살림 · 사치품 ──
+  // ── 가게 탭: 사 먹기(하루 한 번) · 옷(가진 것 전부 효과 — 입은 옷은 모습만) · 살림 · 사치품 ──
   function shopHtml() {
     const v = R.shopView(S), FIC = { kimbap: 'kimbap', gukbap: 'gukbap', feast: 'feast' }, IIC = { mat: 'bed', ginseng: 'ginseng', chair: 'chair', watch: 'watch', car: 'car' };
     const food = f => '<div class="sitem food' + (f.ok ? '' : ' off') + '" title="' + esc(f.name + ' — 체력 +' + f.hp + (f.why ? ' · ' + f.why : '')) + '"><span class="em">' + I(FIC[f.id], '', 'l') + '</span><span class="nm"><b>' + f.name + '</b><i>' + I('hp', '', 's') + '체력 +' + f.hp + '</i></span>' +
       (f.ok ? '<button class="btn main small" data-do="eat" data-arg="' + f.id + '">' + num(f.cost) + '</button>' : '<button class="btn small lock" data-do="why" data-arg="' + esc(f.why) + '">' + (v.ate ? I('check', '', 's') + '먹음' : num(f.cost)) + '</button>') + '</div>';
     const item = it => {
       const wear = it.cat === 'wear', pic = wear ? art('hero', it.id, v.look) : I(IIC[it.id] || 'gift', '', 'l');
-      const btn = it.have ? (wear ? (it.on ? '<span class="chip hot" title="지금 입은 옷">입는 중</span>' : '<button class="btn small" data-do="wear" data-arg="' + it.id + '" title="갈아입기 — 효과는 입은 한 벌만">입기</button>') : '<span class="chip" title="가지고 있습니다">' + I('check', '', 's') + '있음</span>')
+      const btn = it.have ? (wear ? (it.on ? '<span class="chip hot" title="지금 입은 옷 — 효과는 벗어도 그대로입니다 (가진 옷은 전부 효과)">입는 중</span>' : '<button class="btn small" data-do="wear" data-arg="' + it.id + '" title="갈아입기 — 모습만 바뀝니다 (효과는 가진 옷 전부)">입기</button>') : '<span class="chip" title="가지고 있습니다">' + I('check', '', 's') + '있음</span>')
         : it.ok ? '<button class="btn warm small" data-do="item" data-arg="' + it.id + '" title="' + it.name + ' 사기 — ' + won(it.cost) + '">' + cwon(it.cost) + '</button>'
           : '<button class="btn small lock" data-do="why" data-arg="' + esc(it.why) + '" title="' + esc(it.why) + '">' + (it.open ? cwon(it.cost) : I('lock', '', 's') + R.HOMES[it.needTier].name) + '</button>';
       return '<div class="sitem ' + it.cat + (it.have ? ' have' : it.open ? '' : ' far') + '" title="' + esc(it.name + ' — ' + it.desc + ' · ' + won(it.cost)) + '"><span class="em' + (wear ? ' hero' : '') + '">' + pic + '</span><span class="nm"><b>' + it.name + '</b><i>' + esc(it.desc) + '</i></span>' + btn + '</div>';
@@ -1817,7 +1840,24 @@
       labs.push([Math.round((Wc - 96) / 2), clamp(Math.round(y / 2) - 8, 0, Hc / 2 - 16), l[1], l[2], 'ln']);
     }
     chartLabels(cv, labs);
+    cv._g = { n, h, x0: 16, dx: (Wc - 120) / (n - 1), real, Wc, Hc, Y }; // 그 자리의 값을 읽을 때 쓴다 (chartProbe)
   }
+  function chartProbe(cv, clientX) { // 차트 위의 한 점: 세로선 + "3일 오전 뒤 52,300원". clientX 가 없으면 지운다
+    const box = cv && cv.parentNode; if (!box) return;
+    for (const e of box.querySelectorAll('.cx, .ct')) e.remove();
+    const g = cv._g; if (!g || clientX == null) return;
+    const r = cv.getBoundingClientRect(); if (!r.width) return;
+    const i = clamp(Math.round(((clientX - r.left) / r.width * g.Wc - g.x0) / g.dx), 0, g.n - 1), v = g.h[i], t = g.real - (g.n - 1 - i); // t = 판을 시작한 뒤의 칸 수 (음수 = 시작 전)
+    const when = t < 0 ? '시작 전' : (Math.floor(t / 3) + 1) + '일 ' + ['아침', '오전 뒤', '오후 뒤'][t % 3], x = (g.x0 + g.dx * i) / 2, y = g.Y(v) / 2, w = cv.clientWidth, hgt = cv.clientHeight;
+    const line = document.createElement('i'); line.className = 'cx'; line.style.left = Math.round(x) + 'px'; box.appendChild(line);
+    const dot = document.createElement('i'); dot.className = 'cx dot'; dot.style.left = Math.round(x) + 'px'; dot.style.top = Math.round(y) + 'px'; box.appendChild(dot);
+    const tip = document.createElement('span'); tip.className = 'ct'; tip.textContent = when + ' ' + Math.round(v).toLocaleString('en-US') + '원' + (i < g.n - 1 ? ' (지금보다 ' + pct(v / g.h[g.n - 1] - 1, 1) + ')' : ' (지금)');
+    box.appendChild(tip);
+    tip.style.left = clamp(Math.round(x) - tip.offsetWidth / 2, 2, Math.max(2, w - tip.offsetWidth - 2)) + 'px'; tip.style.top = (y < hgt / 2 ? Math.min(hgt - 20, Math.round(y) + 10) : Math.max(0, Math.round(y) - 28)) + 'px';
+  }
+  stage.addEventListener('pointermove', e => { if (e.target && e.target.id === 'chart' && scene === 'play') chartProbe(e.target, e.clientX); });
+  stage.addEventListener('pointerdown', e => { if (e.target && e.target.id === 'chart' && scene === 'play') chartProbe(e.target, e.clientX); });
+  stage.addEventListener('pointerout', e => { if (e.target && e.target.id === 'chart' && e.pointerType !== 'touch') chartProbe(e.target, null); }); // 손가락은 떼도 남겨 둔다 (다음에 다시 그릴 때 지워짐)
 
   function createInfoPopup(panel, canShow) {
     const header = panel.querySelector('.info-popup-title'), body = panel.querySelector('.info-popup-body');
@@ -1969,7 +2009,7 @@
           '<p class="opening-dialogue">' + esc(S.name) + '님, 각성을 축하드립니다.</p>';
       case 2:
         return '<p class="opening-dialogue">저는 ' + esc(S.name) + '님을 돕기 위해 온 사람입니다.<br>' +
-          '기한은 없으니, 한국 최고의 부자가 되는 날까지 곁에서 응원하겠습니다.</p>' +
+          '기한은 없으니, ' + TOPN + '이 되는 날까지 곁에서 응원하겠습니다.</p>' +
           '<div class="opening-road-head"><span>서울역부터 한 칸씩</span><span>기한 없음</span></div>' +
           '<ol class="introroad" aria-label="주거 진행 순서">' + R.HOMES.map((home, i) => {
           const col = i < 5 ? i + 1 : R.HOMES.length - i;
@@ -1978,8 +2018,8 @@
           return '<li class="st' + (i === 0 ? ' here' : '') + '" style="grid-column:' + col + ';grid-row:' + (i < 5 ? 1 : 2) + '">' +
             '<span class="th" aria-hidden="true">' + art('thumb', i) + '</span><i>' + home.name + '</i>' + arrow + '</li>';
         }).join('') + '</ol><div class="opening-goals">' +
-          '<div><small>' + I('home', '', 's') + '1막 목표</small><b>내 집 마련</b><span>현금 ' + won(R.homePrice(S, 4)) + '</span></div>' +
-          '<div><small>' + I('crown', '', 's') + '최종 목표</small><b>한국 최고 부자</b><span>호텔에서 순자산 ' + eok(tune.top_worth) + ' 원</span></div></div>' +
+          '<div><small>' + I('home', '', 's') + '1막 목표</small><b>내 집 마련</b><span>아파트 ' + won(R.homePrice(S, OWN)) + '</span></div>' +
+          '<div><small>' + I('crown', '', 's') + '최종 목표</small><b>' + TOPN + '</b><span>호텔까지 사고 순자산 ' + eok(tune.top_worth) + ' 원</span></div></div>' +
           '<div class="opening-slots"><span>오늘의 행동 3칸</span>' +
           ['아침', '오후', '저녁'].map((label, i) => '<span class="opening-slot">' + I(SLOT_IC[i], '', 's') + label + '</span>').join('') + '</div>';
       case 3:
@@ -2093,7 +2133,7 @@
       return;
     }
     if (m.type === 'roadmap') {
-      v.innerHTML = '<div class="win book road corner"><h2>' + I('map', '', 's') + '로드맵</h2><h3>서울역에서 한국 최고 부자까지 <span class="dim">지금: ' + R.HOMES[S.tier].name + '</span></h3><p class="road-note">고시원 · 원룸은 보증금을 걸고 들어갑니다(나갈 때 돌려받는 돈). 내 집은 현금으로 사고, 아파트부터는 전세로 들어가거나 대출을 끼고 삽니다. 고정비는 매주 일요일 밤.</p>' +
+      v.innerHTML = '<div class="win book road corner"><h2>' + I('map', '', 's') + '로드맵</h2><h3>서울역에서 ' + TOPN + '까지 <span class="dim">지금: ' + R.HOMES[S.tier].name + '</span></h3><p class="road-note">고시원 · 원룸 · 전세는 보증금을 걸고 옮깁니다(나갈 때 돌려받는 돈). 아파트가 첫 내 집 — 대출을 끼고 삽니다. 주택은 살던 아파트를 팔아 옮기고, 별장 · 호텔은 살던 집을 둔 채 더 삽니다. 고정비는 매주 일요일 밤.</p>' +
         roadmapHtml(true) + okBtn('닫기') + '</div>';
       requestAnimationFrame(() => roadDraw(v)); roadDraw(v);
     } else if (m.type === 'intro') {
@@ -2127,16 +2167,19 @@
         (m.done ? evFx(m.fx) + okBtn() : '<div class="evt-btns"><button class="btn" data-do="ev" data-arg="a"' + (e.a.ok ? '' : ' disabled') + '><span class="key">1</span>' + esc(e.a.label) + cost(e.a) + '</button><button class="btn" data-do="ev" data-arg="b"><span class="key">2</span>' + esc(e.b.label) + cost(e.b) + '</button></div>') + '</div>';
     } else if (m.type === 'tier') {
       const e = m.e, row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>';
-      v.innerHTML = '<div class="win pop corner"><h2>' + I('door', '', 's') + '주거 변경</h2><h3>' + esc(e.name) + (e.lease ? ' · ' + R.LEASE[e.lease] : '') + '</h3>' + (e.unlock ? '<div class="rewardbox">' + I('gift') + '<b class="gold">' + esc(e.unlock) + '</b> 열림</div>' : '') +
+      const lv = R.loanView(S), wkAll = R.weekCost(S, e.to) + (lv ? lv.weekly : 0); // 대출은 남은 것과 합쳐진다 (더 산 집)
+      v.innerHTML = '<div class="win pop corner"><h2>' + I(e.add ? 'key' : 'door', '', 's') + (e.add ? '집을 더 샀다' : '주거 변경') + '</h2><h3>' + esc(e.name) + (e.lease ? ' · ' + R.LEASE[e.lease] : '') + '</h3>' + (e.unlock ? '<div class="rewardbox">' + I('gift') + '<b class="gold">' + esc(e.unlock) + '</b> 열림</div>' : '') +
         (e.deposit ? '<div class="crows">' + row('wallet', (e.to === 2 ? '예치금 ' : '보증금 ') + '<b>' + won(e.deposit) + '</b> <span class="dim">나갈 때 돌려받는 돈 — 순자산은 그대로</span>' + (e.refund ? ' <span class="dim">살던 곳의 ' + won(e.refund) + '은 돌려받음</span>' : ''), 'good') + row('bill', '일요일 밤마다 고정비 <b class="gold">' + won(R.weekCost(S, e.to)) + '</b>' + (e.to >= 5 ? '' : ' <span class="dim">끼니 포함</span>')) + '</div>' : '') +
-        (e.price ? '<div class="crows">' + row('key', '값 <b>' + won(e.price) + '</b>' + (e.sold ? ' <span class="dim">살던 집 ' + won(e.sold) + '에 팔림</span>' : '')) +
-          (e.loan ? row('bill', '주담대 <b>' + won(e.loan) + '</b> <span class="dim">한 주 이자 ' + pct1(e.rate) + '</span> — 일요일 밤마다 고정비와 함께 <b class="gold">' + won(R.weekCost(S, e.to) + r1k(e.loan * e.rate) + Math.min(e.loan, r1k(e.loan / tune.loan_weeks))) + '</b>', 'gold') : row('check', '대출 없음 — 일요일 밤 고정비 <b>' + won(R.weekCost(S, e.to)) + '</b>만', 'good')) + '</div>' : '') + okBtn() + '</div>';
+        (e.price ? '<div class="crows">' + row('key', '값 <b>' + won(e.price) + '</b>' + (e.sold ? ' <span class="dim">살던 집 ' + won(e.sold) + '에 팔림</span>' : e.refund ? ' <span class="dim">전세 보증금 ' + won(e.refund) + '은 돌려받아 보탬</span>' : '')) +
+          (e.add ? row('check', '살던 집은 <b>그대로</b>입니다 <span class="dim">가진 집: ' + R.estView(S).map(x => x.name).join(' · ') + '</span>', 'good') : '') +
+          (e.loan ? row('bill', '주담대 <b>' + won(e.loan) + '</b> <span class="dim">한 주 이자 ' + pct1(e.rate) + '</span>' + (e.total > e.loan ? ' <span class="dim">남은 대출과 합쳐 ' + won(e.total) + ' — 다시 ' + tune.loan_weeks + '회에 나눠 갚음</span>' : '') + ' — 일요일 밤마다 고정비와 함께 <b class="gold">' + won(wkAll) + '</b>', 'gold')
+            : lv ? row('bill', '새로 빌린 돈 없음 <span class="dim">남은 대출 ' + won(lv.balance) + '</span> — 일요일 밤마다 고정비와 함께 <b class="gold">' + won(wkAll) + '</b>', 'gold') : row('check', '대출 없음 — 일요일 밤 고정비 <b>' + won(R.weekCost(S, e.to)) + '</b>만', 'good')) + '</div>' : '') + okBtn() + '</div>';
     } else if (m.type === 'act1') { // 1막 끝: 내 집을 처음 산 순간. 등급 · 결과 카드 복사 · 계속한다
       const a = S.act1 || { day: m.e.day, rank: m.e.rank };
       v.innerHTML = '<div class="win act1 corner"><h2>' + I('key', '', 's') + '1막 끝</h2><h3>내 집 마련</h3><div class="rank" title="며칠째에 샀는지로 정해지는 등급 (' + tune.act1_s + '일까지 S · ' + tune.act1_a + '일까지 A · ' + tune.act1_b + '일까지 B)">' + a.rank + '</div>' +
-        '<p>' + esc(S.name) + ' 님은 <b class="gold">' + a.day + '일째</b>에 내 집을 샀습니다. 서울역 벤치는 다음 사람에게 양보합니다. 이제 월세 대신 관리비 · 세금만 나가고, <b>가게</b>를 차릴 수 있습니다.</p>' +
+        '<p>' + esc(S.name) + ' 님은 <b class="gold">' + a.day + '일째</b>에 첫 내 집(아파트)을 샀습니다. 서울역 벤치는 다음 사람에게 양보합니다. 이제 일요일 밤마다 관리비와 원리금이 나가고, <b>법인</b>을 차릴 수 있습니다.</p>' +
         '<div class="e-card"><pre>' + esc(R.resultCard(S, 'act1')) + '</pre><button class="btn" data-do="copy" title="1막 결과 카드를 복사해 붙여 넣을 수 있습니다">' + I('copy') + '복사</button></div>' +
-        '<p class="next2">등급: S ' + tune.act1_s + '일 · A ' + tune.act1_a + '일 · B ' + tune.act1_b + '일 안, 그 뒤는 C. 다음은 아파트 → 주택 → 별장 → 호텔, 그리고 <b class="gold">한국 최고 부자</b>.</p>' + okBtn('계속한다') + '</div>';
+        '<p class="next2">등급: S ' + tune.act1_s + '일 · A ' + tune.act1_a + '일 · B ' + tune.act1_b + '일 안, 그 뒤는 C. 다음은 주택 → 별장 → 호텔, 그리고 <b class="gold">' + TOPN + '</b>.</p>' + okBtn('계속한다') + '</div>';
     } else if (m.type === 'biz') {
       const e = m.e, v2 = R.bizView(S), auto = v2.eff ? Math.round(tune['biz_auto_' + v2.eff] * 100) : 0;
       v.innerHTML = '<div class="win pop corner"><h2>' + I('rocket', '', 's') + '사업 확장</h2><h3>' + esc(e.name) + '</h3><div class="rewardbox">' + I('coin') + '<span>같은 알바를 해도 일당 <b class="gold">×' + num(e.mult) + '</b>' + (auto ? ' · 쉬기 · 공부 칸에도 가장 많이 주는 알바 일당의 ' + auto + '%' : '') + '</span></div>' +
@@ -2146,11 +2189,11 @@
       v.innerHTML = '<div class="win pop corner bad"><h2>' + I('skull', '', 's') + '압류</h2><h3>' + R.HOMES[e.from].name + ' → ' + R.HOMES[e.to].name + '</h3><p>원리금 · 고정비를 두 번 연속 못 내 ' + R.HOMES[e.from].name + jo(R.HOMES[e.from].name, '이', '가') + ' 압류되었습니다.</p><div class="crows">' +
         row('key', '시세의 ' + Math.round(tune.foreclose_rate * 100) + '%에 팔림 <b>' + won(e.sold) + '</b>') +
         row('bill', '그 돈으로 갚은 대출 · 빚 <b>' + won(e.repaid) + '</b>') +
-        (e.carried ? row('warn', '판 돈으로 다 못 갚은 빚 <b>' + won(e.carried) + '</b> — 아래 집(' + R.HOMES[e.to].name + ') 대출로 넘어감', 'bad') : '') +
+        (e.carried ? row('warn', '판 돈으로 다 못 갚은 빚 <b>' + won(e.carried) + '</b> — ' + (e.kept ? '남은 집을 담보로 한 대출로 넘어감' : '아래 집(' + R.HOMES[e.to].name + ') 대출로 넘어감'), 'bad') : '') +
         (e.left ? row('check', '탕감 <b>' + won(e.left) + '</b>', 'good') : '') +
-        (e.loan ? row('bill', R.HOMES[e.to].name + ' 대출 <b>' + won(e.loan) + '</b> <span class="dim">= 넘어온 빚 + ' + R.HOMES[e.to].name + ' 값 중 현금으로 못 낸 몫</span><br>일요일 밤마다 고정비와 함께 <b class="gold">' + won(R.weekCost(S, e.to) + loanWeekly(e.loan)) + '</b>', 'gold') : '') +
-        row('door', '<b>' + R.HOMES[e.to].name + '</b>' + jo(R.HOMES[e.to].name, '으로', '로') + ' 내려갔습니다' + (e.to < 4 ? ' (빌려 사는 곳)' : '')) +
-        row('wallet', '순자산 변화 <b class="down">−' + won(Math.max(0, e.lost)) + '</b> <span class="dim">압류 전과 견준 차이 · 지금 순자산 ' + won(R.worth(S)) + '</span>', 'bad') + '</div>' + okBtn() + '</div>';
+        (e.loan ? row('bill', (e.kept ? '새 대출' : R.HOMES[e.to].name + ' 대출') + ' <b>' + won(e.loan) + '</b> <span class="dim">' + (e.kept ? '= 넘어온 빚 (남은 집이 담보)' : '= 넘어온 빚 + ' + R.HOMES[e.to].name + ' 값 중 현금으로 못 낸 몫') + '</span><br>일요일 밤마다 고정비와 함께 <b class="gold">' + won(R.weekCost(S, e.to) + loanWeekly(e.loan)) + '</b>', 'gold') : '') +
+        (e.kept ? row('door', R.HOMES[e.from].name + '만 팔렸습니다 — <b>' + R.HOMES[e.to].name + '</b>까지는 그대로 가지고 있습니다', 'good') : row('door', '<b>' + R.HOMES[e.to].name + '</b>' + jo(R.HOMES[e.to].name, '으로', '로') + ' 내려갔습니다' + (e.to < OWN ? ' (빌려 사는 곳 — 남은 돈으로 보증금을 걸었습니다)' : ''))) +
+        row('wallet', '순자산 변화 <b class="' + cls(-e.lost) + '">' + (e.lost > 0 ? '−' + won(e.lost) : e.lost < 0 ? '+' + won(-e.lost) : '0원') + '</b> <span class="dim">압류 전과 견준 차이' + (e.lost < 0 ? '(못 갚은 빚이 탕감됨)' : '') + ' · 지금 순자산 ' + won(R.worth(S)) + '</span>', 'bad') + '</div>' + okBtn() + '</div>';
     } else if (m.type === 'collapse') { // 쓰러짐: 무슨 일이 일어났는지 숫자로
       const e = m.e, row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>';
       v.innerHTML = '<div class="win pop corner bad"><h2>' + I('clinic', '', 's') + '쓰러짐</h2><h3>눈을 뜨니 응급실</h3><p>체력이 모자란 채 일하다 쓰러졌습니다 <span class="dim">(쓰러질 확률 ' + Math.round(e.risk * 100) + '%)</span>.</p><div class="crows">' +
@@ -2158,11 +2201,16 @@
         row('clock', (e.lost ? '오늘 남은 <b>' + e.lost + '칸</b>과 ' : '') + '<b>내일 오전</b>을 병원에서 보냅니다', 'bad') +
         row('bed', '오늘 밤은 병원에서 — 체력 <b>+' + R.sleepGain(S) + '</b> <span class="dim">찜질방 요금 · 끼니는 안 나감</span>') +
         row('meal', '체력이 모자라면 <b>쉬거나 가게에서 사 먹고</b> 일하세요. 집이 좋을수록 밤에 더 많이 돌아옵니다', 'good') + '</div>' + okBtn() + '</div>';
-    } else if (m.type === 'world') { // 세상 사건: 무슨 일이 났고 오늘 무엇이 달라지는지
+    } else if (m.type === 'world') { // 급보(세상 사건): 무슨 일이 났고, 며칠 동안 어떤 일을 못 하는지부터 — 2026-11-25 "급보 … 대정전 발생! - 확인 누르면 몇일간 혹은 하루 어느 알바 불가 안내"
       const e = m.e, row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>', good = e.type === 'holiday';
       const mv = e.moved.slice(0, 6).map(x => '<span class="mv ' + cls(x.pct) + '">' + esc(x.name) + ' ' + pct(x.pct, 0) + '</span>').join('');
-      v.innerHTML = '<div class="win pop world corner' + (good ? '' : ' bad') + '"><h2>' + I(e.icon, '', 's') + e.kind + (e.warn ? ' · 예보대로' : ' · 예고 없이') + '</h2><h3>' + esc(e.name) + (e.days > 1 ? ' <span class="dim" style="font-size:16px">' + e.days + '일 동안</span>' : '') + '</h3><p>' + esc(e.head) + '.</p><div class="crows">' +
-        row(good ? 'gift' : 'warn', '<b>' + esc(e.sum) + '</b>', good ? 'good' : 'bad') +
+      const wn = R.worldNow(S), live = !!(wn && wn.def.id === e.type), js = live ? R.acts(S).filter(a => a.kind === 'job' && a.mod && a.mod.world) : []; // 지금도 이어지는 사건이면: 내가 할 수 있는 일 가운데 달라지는 것
+      const ban = js.filter(a => a.banned && a.mod.by === 'world'), up = js.filter(a => !a.banned && a.mod.wpay > 1), dn = js.filter(a => !a.banned && a.mod.wpay < 1), hard = js.filter(a => !a.banned && a.mod.whp > 1);
+      const span = e.days > 1 ? e.days + '일 동안' : '오늘 하루', names = l => l.map(a => '<b>' + a.name + '</b>').join(' · '), pc2 = v => Math.abs(Math.round((v - 1) * 100)) + '%';
+      const jobs = !live ? '' : (ban.length ? row('lock', span + ' 못 하는 일: ' + names(ban), 'bad') : '') + (up.length ? row('coin', span + ' 더 받는 일: ' + up.map(a => '<b>' + a.name + '</b> +' + pc2(a.mod.wpay)).join(' · '), 'good') : '') + (dn.length ? row('coin', span + ' 덜 받는 일: ' + dn.map(a => '<b>' + a.name + '</b> −' + pc2(a.mod.wpay)).join(' · '), 'bad') : '') +
+        (hard.length ? row('hp', span + ' 체력이 더 드는 일: ' + hard.map(a => '<b>' + a.name + '</b> +' + pc2(a.mod.whp)).join(' · '), 'bad') : '') + (!js.length && !good ? row('check', '지금 하는 일에는 지장이 없습니다', 'good') : '');
+      v.innerHTML = '<div class="win pop world corner' + (good ? '' : ' bad') + '"><h2>' + I(e.icon, '', 's') + (good ? '소식' : '급보') + ' · ' + e.kind + (e.warn ? ' · 예보대로' : ' · 예고 없이') + '</h2><h3>' + esc(e.name) + (e.kind === '재난' ? ' 발생' : '') + (e.days > 1 ? ' <span class="dim" style="font-size:16px">' + e.days + '일 동안</span>' : '') + '</h3><p>' + esc(e.head) + '.</p><div class="crows">' +
+        jobs + row(good ? 'gift' : 'warn', '<b>' + esc(e.sum) + '</b>', good ? 'good' : 'bad') +
         (mv ? row('chart', '<span class="mvs">' + mv + '</span> <span class="dim">아침 값에 이미 들어갔습니다' + (e.moved.length > 6 ? ' (외 ' + (e.moved.length - 6) + '종목)' : '') + '</span>') : '') +
         (e.re ? row('building', '부동산 시세 <b class="' + cls(e.re) + '">' + pct(e.re) + '</b> <span class="dim">집값 · 가진 집 · 상가가 따라갑니다</span>', cls(e.re) === 'up' ? '' : 'bad') : '') +
         (e.cost ? row('wrench', '가진 집 · 건물 수리비 <b>' + won(e.cost) + '</b>' + (e.owe ? ' <span class="dim">못 낸 ' + won(e.owe) + '은 외상 — 일요일 정산에</span>' : ''), 'bad') : '') + '</div>' + okBtn() + '</div>';
@@ -2181,12 +2229,15 @@
       const e = m.e;
       v.innerHTML = '<div class="win pop story corner"><h2>' + I('star', '', 's') + '꿈 · ' + e.n + ' / ' + e.of + '</h2><h3>' + esc(e.name) + '</h3><p class="st">' + esc(e.text) + '</p>' +
         (e.gain ? '<div class="rewardbox">' + I('gift') + '<b class="gold">' + esc(e.gain) + '</b></div>' : '') + okBtn() + '</div>';
-    } else if (m.type === 'study') { // 공부: 종목 고르기
-      const k = R.knowView(S), two = m.picks > 1;
-      v.innerHTML = '<div class="win pop' + (m.assets.length > 8 ? ' wide study3' : '') + ' corner"><h2>' + I('book', '', 's') + '공부 · ' + k.lv + '단계 ' + k.name + '</h2><h3>어느 종목의 내일을 볼까요?' + (two ? ' <span class="dim" style="font-size:16px">둘까지 (' + m.sel.length + ' / 2)</span>' : '') + '</h3><p class="sub">한 칸과 체력 ' + tune.study_hp + '을 써서 고른 종목' + (two ? ' 둘' : ' 하나') + '의 내일 소식이 오르는 쪽인지 내리는 쪽인지 봅니다 (' + Math.round(k.acc * 100) + '% 맞음 — 맞았는지는 밤에 알려 줌). 공부 횟수가 쌓이면 단계가 오릅니다' + (k.next ? ' (' + k.xp + ' / ' + k.next + ')' : '') + '.' + (m.auto ? ' 공부하는 동안에도 사업 매출 ' + won(m.auto) + '.' : '') + '</p>' +
-        '<div class="spick">' + m.assets.map((a, i) => { const ar = R.ASSETS.find(x => x.id === a.id); return '<button class="sbtn' + (m.sel.indexOf(a.id) >= 0 ? ' on' : '') + '" data-do="studyasset" data-arg="' + a.id + '" title="' + esc(a.name + ' — ' + ar.hint) + '">' + (i < 9 ? '<span class="key">' + (i + 1) + '</span>' : '') + '<span class="em">' + art('asset', a.id) + '</span><b>' + a.name + '</b><i>' + ar.tag + '</i></button>'; }).join('') + '</div>' +
-        '<div class="foot"><button class="btn" data-do="no">돌아가기 <span class="key">Space</span></button>' + (two ? '<button class="btn main" data-do="studygo"' + (m.sel.length ? '' : ' disabled') + '>공부한다 <span class="key">Enter</span></button>' : '') + '</div></div>';
-    } else if (m.type === 'buy' || m.type === 'repay' || m.type === 'lease') v.innerHTML = optsHtml(m);
+    } else if (m.type === 'brief') v.innerHTML = briefHtml(m);
+    else if (m.type === 'studied') { // 공부로 알아낸 것 (종목을 누르면 그 종목의 주문 화면)
+      const e = m.e, k = R.knowView(S);
+      v.innerHTML = '<div class="win pop studied corner"><h2>' + I('book', '', 's') + '공부 · ' + k.lv + '단계 ' + k.name + '</h2><h3>' + (e.count ? '알아낸 것' : '새로 알아낸 것이 없습니다') + '</h3>' +
+        (e.count ? '<div class="hlist">' + e.hints.map(h => '<button class="nitem hint big" data-do="briefgo" data-arg="' + h.asset + '" title="' + esc(h.text) + ' — 누르면 주문 화면"><span class="em">' + art('asset', h.asset) + '</span><span class="tx">' + esc(h.text) + '</span><span class="hd ' + cls(h.dir) + '">' + I(h.dir > 0 ? 'up' : 'down', '', 's') + '</span></button>').join('') + '</div>' +
+          '<p class="sub">' + R.accText(e.acc) + '. 맞았는지는 그 소식의 날 밤에 알려 줍니다. 아직 뜨지 않은 소식이면 값에 들어가기 전에 먼저 살 수 있습니다 — 줄을 누르면 주문 화면.</p>'
+          : '<p class="sub">사흘 안에 날 소식을 이미 다 알고 있거나, 날 소식이 없습니다. 공부 횟수는 쌓였습니다.</p>') +
+        '<p class="sub">' + (k.next ? '다음 단계까지 공부 ' + (k.next - k.xp) + '번 — ' + (k.lv + 1) + '단계 ' + esc(k.nextName) + ': ' + esc(k.nextGain) : '투자 공부를 끝까지 배웠습니다') + '</p>' + okBtn() + '</div>';
+        } else if (m.type === 'buy' || m.type === 'repay') v.innerHTML = optsHtml(m);
     else if (m.type === 'liq') {
       v.innerHTML = '<div class="win pop corner bad"><h2>' + I('skull', '', 's') + '청산</h2><h3>증거금 ' + won(m.e.lost) + '이 사라졌습니다</h3><p>' + m.e.lev + '배 ' + (m.e.dir > 0 ? '롱' : '숏') + '이 반대로 갔습니다.' + (m.e.saved ? ' 강심장으로 ' + won(m.e.saved) + '은 건졌습니다.' : '') + ' 배율을 낮추거나, 확실할 때만 크게 거세요.</p>' + okBtn() + '</div>';
     } else if (m.type === 'confirm') {
@@ -2198,21 +2249,12 @@
           row('check', '<b>나갈 때 돌려받습니다</b> — 순자산은 그대로입니다', 'good') +
           (S.arrears ? row('warn', '밀린 고정비 <b>' + won(S.arrears) + '</b>을 갚고 나갑니다', 'bad') : '') +
           (m.info.settle ? row('bill', '살던 ' + R.HOMES[S.tier].name + ' 정산 <b>' + won(m.info.settle) + '</b> <span class="dim">이번 주에 산 날만큼</span>') : '') +
-          row('bill', '매주 일요일 밤 고정비 <b class="gold">' + won(wk) + '</b> <span class="dim">끼니 포함 · 두 번 밀리면 쫓겨남</span>') +
+          row('bill', '매주 일요일 밤 고정비 <b class="gold">' + won(wk) + '</b> <span class="dim">' + (m.to === 4 ? '월세가 없다 · ' : m.to === 3 ? '월세 포함 · ' : '끼니 포함 · ') + '두 번 밀리면 쫓겨남</span>' + (S.tier >= 2 ? ' <span class="dim">지금 ' + won(R.weekCost(S)) + '</span>' : '')) +
+          (m.info.refund ? row('gift', '살던 ' + R.HOMES[S.tier].name + '의 보증금 <b class="good">' + won(m.info.refund) + '</b>은 돌려받아 보탭니다 <span class="dim">지금 나갈 현금 ' + won(Math.max(0, m.info.pay)) + '</span>', 'good') : '') +
           (tonight ? row('warn', '오늘이 일요일 — 오늘 밤 하루치 <b>' + won(tonight) + '</b>' + (after < tonight ? ' · 모자랍니다' : ''), after < tonight ? 'bad' : 'gold') : '') +
           row('wallet', '입주 뒤 현금 <b>' + won(after) + '</b>') +
           row('gift', '<b class="gold">' + h.unlock + '</b> 열림') + '</div>' +
           '<div class="foot"><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn main" data-do="ok">입주 <span class="key">Enter</span></button></div></div>';
-      } else if (m.kind === 'swap') { // 원룸 월세 → 전세
-        const i = m.info, row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>';
-        v.innerHTML = '<div class="win pop corner"><h2>' + I('key', '', 's') + '계약 바꾸기</h2><h3>원룸을 전세로 바꿀까요?</h3><div class="crows">' +
-          row('wallet', '전세 보증금 <b>' + won(i.need) + '</b> <span class="dim">나갈 때 돌려받는 돈</span>') +
-          (i.refund ? row('gift', '월세 보증금 <b class="good">' + won(i.refund) + '</b>은 돌려받아 보탭니다', 'good') : '') +
-          (i.settle ? row('bill', '어제까지의 월세 정산 <b>' + won(i.settle) + '</b>') : '') +
-          row('cash', '지금 나가는 현금 <b class="gold">' + won(i.pay) + '</b> <span class="dim">순자산은 그대로</span>') +
-          row('bill', '일요일 밤마다 고정비 <b>' + won(R.weekCost(S, 3, 'rent')) + '</b> → <b class="good">' + won(i.week) + '</b>', 'good') +
-          row('shield', '신용점수 <b>+' + tune.credit_contract + '</b>') + '</div>' +
-          '<div class="foot"><span class="dim fl">현금 ' + won(S.cash) + '</span><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn main" data-do="ok">바꾼다 <span class="key">Enter</span></button></div></div>';
       } else if (m.kind === 'propbuy' || m.kind === 'propsell') { // 상가 사기 · 팔기
         const r = m.v, buy = m.kind === 'propbuy', row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>';
         v.innerHTML = '<div class="win pop corner"><h2>' + I('building', '', 's') + '부동산</h2><h3>' + esc(r.name) + jo(r.name, '을', '를') + (buy ? ' 살까요?' : ' 팔까요?') + '</h3><div class="crows">' +
@@ -2222,10 +2264,10 @@
             row('cash', '받는 돈 <b class="gold">' + won(r.sellNet) + '</b> <span class="' + cls(r.sellNet - r.paid) + '">손익 ' + sign(r.sellNet - r.paid) + '</span>') + row('coin', '임대수익 주 ' + won(r.rent) + '은 더 들어오지 않습니다', 'bad')) + '</div>' +
           '<div class="foot"><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn ' + (buy ? 'warm' : 'main') + '" data-do="ok">' + (buy ? '산다' : '판다') + ' <span class="key">Enter</span></button></div></div>';
       } else if (m.kind === 'sleep') {
-        const own = S.tier >= 4 && R.leaseOf(S) === 'own';
+        const own = S.tier >= OWN && R.leaseOf(S) === 'own';
         v.innerHTML = '<div class="win pop corner bad"><h2>' + I('warn', '', 's') + '확인</h2><h3>' + (m.auto ? '정산에 현금이 모자랍니다' : '정산을 못 냅니다') + '</h3><p>' +
           '오늘 밤 ' + R.billName(m.b) + ' <b class="gold">' + won(m.b.amt) + '</b>인데 현금이 ' + won(m.lack) + ' 모자랍니다' + (m.b.income ? ' (들어올 임대수익 · 배당 ' + won(m.b.income) + '을 쳐도)' : '') + '. 주식 · 코인을 팔면 현금이 됩니다. ' +
-          (m.auto ? '그냥 자면 모자란 만큼을 <b>마이너스 통장에서 자동으로 빌려</b> 냅니다 (한 주 이자 ' + pct1(R.creditView(S).rate) + ').' : '그냥 자면 연체료가 붙고 신용점수가 깎이며, 두 번 연속이면 ' + (S.tier < 2 ? '빚이 계속 불어납니다.' : own ? '집이 압류되어 한 단계 아래로 내려갑니다.' : '쫓겨납니다.') + (S.missed ? ' <b class="bad">지난번에도 밀렸습니다 — 오늘이 두 번째입니다.</b>' : '')) + '</p>' +
+          (m.auto ? '그냥 자면 모자란 만큼을 <b>마이너스 통장에서 자동으로 빌려</b> 냅니다 (한 주 이자 ' + pct1(R.creditView(S).rate) + ').' : '그냥 자면 연체료가 붙고 신용점수가 깎이며, 두 번 연속이면 ' + (S.tier < 2 ? '빚이 계속 불어납니다.' : own ? (S.tier >= 7 ? R.HOMES[S.tier].name + jo(R.HOMES[S.tier].name, '이', '가') + ' 압류됩니다 (아래 집은 남습니다).' : '집이 압류되어 한 단계 아래로 내려갑니다.') : '쫓겨납니다.') + (S.missed ? ' <b class="bad">지난번에도 밀렸습니다 — 오늘이 두 번째입니다.</b>' : '')) + '</p>' +
           '<div class="foot"><button class="btn" data-do="ok">그래도 잔다 <span class="key">Enter</span></button><button class="btn main" data-do="no">돌아가기 <span class="key">Space</span></button></div></div>';
       } else if (m.kind === 'biz') {
         const n = m.v.next, auto = Math.round((tune['biz_auto_' + Math.min(n.lv, Math.max(0, S.tier - 3))] || 0) * 100);
@@ -2237,7 +2279,7 @@
           row('wallet', '차린 뒤 현금 <b>' + won(S.cash - n.cost) + '</b>') + '</div>' +
           '<div class="foot"><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn warm" data-do="ok">차린다 <span class="key">Enter</span></button></div></div>';
       } else if (m.kind === 'top') {
-        v.innerHTML = '<div class="win pop corner"><h2>' + I('crown', '', 's') + '선언 확인</h2><h3>한국 최고 부자를 선언할까요?</h3><p>순자산 <b class="gold">' + won(R.worth(S)) + '</b>' + eokTag(R.worth(S)) + ' · 기준 ' + won(tune.top_worth) + eokTag(tune.top_worth) + '<br>' + S.day + '일째. 선언하면 이 판은 여기서 끝납니다.</p>' +
+        v.innerHTML = '<div class="win pop corner"><h2>' + I('crown', '', 's') + '선언 확인</h2><h3>' + TOPN + '을 선언할까요?</h3><p>순자산 <b class="gold">' + won(R.worth(S)) + '</b>' + eokTag(R.worth(S)) + ' · 기준 ' + won(tune.top_worth) + eokTag(tune.top_worth) + '<br>' + S.day + '일째. 선언하면 이 판은 여기서 끝납니다.</p>' +
           '<div class="foot"><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn warm" data-do="ok">선언 <span class="key">Enter</span></button></div></div>';
       }
     } else if (m.type === 'night') v.innerHTML = nightHtml(m.sum);
@@ -2249,11 +2291,48 @@
     if (firstQuest) $('quest-finished-title').focus({ preventScroll: true });
     if (night) $('night-title').focus({ preventScroll: true });
   }
+  function briefHtml(m) { // 아침 브리핑: 오늘 할 일 · 시세(어제 아침부터) · 오늘 소식 · 다가오는 소식(예고). 종목 · 소식을 누르면 그 종목의 주문 화면
+    // 2026-11-25 "뉴스가 돌발 처럼 메인 화면 한가운데 나오게 … 바로 보고 주식 살 수 있으면" · "아침에 뭘 해야할지 주식이나 코인이 얼마나변했는지 정도 브리핑"
+    const q = R.questView(S), wv = R.worldView(S), wk = R.week(S), today = visNews(), up = R.upcomingNews(S), b = R.bill(S), coin = R.unlocked(S, 'coin');
+    const row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>';
+    const lack = b && b.inDays <= 1 ? b.amt - b.income - S.cash : 0;
+    const todo = (q ? row('quest', '퀘스트 <b>' + esc(q.title) + '</b> <span class="dim">' + progText(q) + '</span>') : row('quest', '퀘스트를 모두 끝냈습니다')) +
+      (b && b.amt > 0 ? (b.inDays <= 1 ? row('bill', (b.inDays ? '내일' : '오늘') + ' 밤 정산 <b>' + won(b.amt) + '</b>' + (b.income ? ' <span class="dim">들어올 돈 ' + won(b.income) + '</span>' : '') + (lack > 0 ? ' <span class="bad">현금이 ' + won(lack) + ' 모자랍니다</span>' : ''), lack > 0 ? 'bad' : 'gold')
+        : row('bill', '일요일 밤 정산까지 <b>' + b.inDays + '일</b> <span class="dim">' + R.billName(b) + ' ' + won(b.amt) + '</span>')) : '') +
+      (wv.now ? row(wv.now.icon, '<b>' + esc(wv.now.name) + '</b> — ' + esc(wv.now.sum) + (wv.now.left ? ' <span class="dim">' + wv.now.left + '일 더</span>' : ''), wv.now.type === 'holiday' ? 'good' : 'bad') : '') +
+      (wv.next ? row(wv.next.icon, '내일 예보 <b>' + esc(wv.next.name) + '</b>' + (wv.next.sure ? '' : ' <span class="dim">' + R.accText(wv.next.acc) + '</span>') + ' — ' + esc(wv.next.sum)) : '') +
+      row('hp', '체력 <b>' + Math.round(S.hp) + ' / ' + R.hpMax(S) + '</b>' + (S.hp < 30 ? ' <span class="bad">모자랍니다 — 쉬거나 사 먹기</span>' : '') + ' <span class="dim">현금 ' + won(S.cash) + '</span>');
+    // 시세: 어제 아침 값 → 지금 값 (어제 하루 + 밤사이). 가진 것 먼저, 그다음 크게 움직인 것부터 여덟
+    const base = id => { const h = S.market.hist[id]; return h[Math.max(0, h.length - 1 - Math.min(3, S.slot) - 3)]; };
+    const movers = R.ASSETS.filter(a => (a.kind === 'coin' ? coin : true) && R.visible(S, a.id)).map(a => {
+      const p0 = base(a.id), px = S.market.px[a.id], isCoin = a.kind === 'coin', mine = isCoin ? !!S.lev && R.levId(S.lev) === a.id : S.hold[a.id].units > 0;
+      return { id: a.id, name: a.name, chg: p0 ? px / p0 - 1 : 0, mine, d: mine && !isCoin ? Math.round(S.hold[a.id].units * (px - p0)) : 0, gap: (S.market.gap || {})[a.id] || 0 };
+    }).sort((x, y) => (y.mine - x.mine) || Math.abs(y.chg) - Math.abs(x.chg));
+    const mvs = movers.slice(0, 8).map(x => '<button class="mvc' + (x.mine ? ' mine' : '') + '" data-do="briefgo" data-arg="' + x.id + '" title="' + esc(x.name + ' — 어제 아침부터 ' + pct(x.chg, 1) + (x.gap ? ' (그중 밤사이 ' + pct(x.gap, 1) + ')' : '') + (x.mine && x.d ? ' · 내 것 ' + sign(x.d) : '') + ' · 누르면 주문 화면') + '"><span class="em">' + art('asset', x.id) + '</span><span class="nm">' + x.name + '</span><b class="' + cls(x.chg) + '">' + pct(x.chg, 1) + '</b>' + (x.mine ? '<i class="' + cls(x.d) + '">' + (x.d ? (x.d > 0 ? '+' : '−') + cwon(Math.abs(x.d)) : '내 것') + '</i>' : '') + '</button>').join('');
+    const hv = R.holdings(S).total;
+    // 소식: 누르면 그 종목으로
+    const nbtn = (n, lead) => { const gap = lead ? 0 : (S.market.gap || {})[n.asset];
+      return '<button class="nitem nb" data-do="briefgo" data-arg="' + n.asset + '" title="' + esc(n.head + ' — ' + n.srcName + ' (' + n.srcNote + ')' + (lead ? ' · ' + n.when + ' 나는 소식의 예고 — 값에는 뜬 아침에 믿을 만한 만큼 먼저 들어갔습니다' : ' · 값에는 아침 장 전에 믿을 만한 만큼 먼저 들어갔습니다') + ' · 누르면 주문 화면') + '">' + (lead ? '<span class="hw">' + n.when + '</span>' : '') +
+        '<span class="src ' + n.src + '">' + n.srcName + '<span class="rel">' + [1, 2, 3].map(k => '<i class="' + (REL[n.src] >= k ? 'on' : '') + '"></i>').join('') + '</span></span>' + arrow(n.dir, n.dir > 0 ? '호재' : '악재') + '<span class="tx">' + esc(n.head) + '</span>' +
+        (gap ? '<span class="gp ' + cls(gap) + '">밤사이 ' + pct(gap, 0) + '</span>' : '') + (n.report ? '<span class="rep ' + cls(n.report) + '" title="' + (BY[n.by] || '공부') + '로 알아낸 것: 진짜로는 ' + (n.report > 0 ? '오르는' : '내리는') + ' 쪽">' + (BY[n.by] || '공부') + I(n.report > 0 ? 'up' : 'down', '', 's') + '</span>' : '') + '</button>'; };
+    const mineFirst = l => l.slice().sort((p, q2) => (S.hold[q2.asset] && S.hold[q2.asset].units > 0 ? 1 : 0) - (S.hold[p.asset] && S.hold[p.asset].units > 0 ? 1 : 0));
+    const tn = mineFirst(today), capT = 6, capU = 4, moreT = Math.max(0, tn.length - capT), moreU = Math.max(0, up.length - capU);
+    const news = (tn.length ? tn.slice(0, capT).map(n => nbtn(n, false)).join('') + (moreT ? '<div class="nitem dim more">' + I('news', '', 's') + '<span class="tx">외 ' + moreT + '건 — ' + esc(tn.slice(capT).map(n => n.name).join(' · ')) + '</span></div>' : '') : '<div class="nitem dim">' + I('news', '', 's') + '<span class="tx">오늘은 조용합니다</span></div>');
+    const soon = up.length ? up.slice(0, capU).map(n => nbtn(n, true)).join('') + (moreU ? '<div class="nitem dim more">' + I('news', '', 's') + '<span class="tx">외 ' + moreU + '건</span></div>' : '') : '<div class="nitem dim">' + I('news', '', 's') + '<span class="tx">예고된 소식이 없습니다</span></div>';
+    const hints = R.hintsView(S).filter(h => !(h.kind === 'news' && h.pub)).length; // 아직 안 뜬 소식 · 매집 · 신작으로 알아낸 것 (공부 탭에)
+    return '<div class="win pop brief corner"><h2>' + I('news', '', 's') + (m.again ? '오늘 브리핑' : '아침 브리핑') + '</h2><h3>' + S.day + '일째 <span class="dim" style="font-size:16px">' + wv.seasonName + ' · ' + wk.week + '주차 ' + wk.dow + '일' + (wv.seasonLeft <= 3 ? ' · ' + wv.nextSeason + '까지 ' + wv.seasonLeft + '일' : '') + '</span></h3>' +
+      '<div class="bcols"><div class="bcol2"><h4>' + I('quest', '', 's') + '오늘 할 일</h4><div class="crows">' + todo + '</div>' +
+      '<h4 title="어제 아침 값에서 지금까지 (어제 하루 + 밤사이). 가진 것 먼저, 그다음 크게 움직인 것부터">' + I('chart', '', 's') + '시세 <i>어제 아침부터</i>' + (hv.cost ? '<span class="r ' + cls(hv.pnl) + '" title="내가 든 것 전부의 평가 손익">보유 ' + sign(hv.pnl) + '</span>' : '') + '</h4><div class="mvg">' + mvs + '</div></div>' +
+      '<div class="bcol2"><h4 title="점이 많을수록 믿을 만합니다 (공시 · 기사 · 찌라시). 값에는 아침 장 전에 믿을 만한 만큼 이미 들어갔고, 참인지 거짓인지는 오전 칸에 드러납니다">' + I('news', '', 's') + '오늘 소식 <i>아침 값에 이미 들어감 · 참 · 거짓은 오전에</i></h4>' + news +
+      '<h4 class="h2" title="며칠 먼저 뜬 소식 — 뜬 아침에 값에 먼저 들어갔습니다. 그날 오전에 참 · 거짓이 드러납니다">' + I('calendar', '', 's') + '다가오는 소식 <i>예고 · 값에 이미 들어감</i></h4>' + soon +
+      (hints ? '<button class="nitem nb hintn" data-do="tab2info" title="공부 탭에서 봅니다">' + I('eye', '', 's') + '<span class="tx">공부로 알아낸 것 ' + hints + '건 — 아직 뜨지 않은 소식 · 매집 · 신작</span></button>' : '') + '</div></div>' +
+      '<div class="foot"><span class="dim fl">종목 · 소식을 누르면 주문 화면으로 갑니다</span><button class="btn main" data-do="ok">확인 <span class="key">Space</span></button></div></div>';
+  }
   function nightHtml(n) {
     const keep = t => esc(t).replace(/\([^)]*\)/g, m => m.replace(/ /g, '\u00a0')); // 괄호 덧붙임은 한 덩어리로 (줄이 바뀌면 통째로 다음 줄에 — 금액 바로 옆에서 끊기지 않게)
     const rows = (list, sgn) => (list.length ? list.map(r => '<div class="n-row"><span>' + keep(r.label) + '</span><span class="' + (sgn > 0 ? 'gold' : '') + '">' + (sgn > 0 ? '+' : '−') + won(r.amt) + '</span></div>').join('') : '<div class="n-row none"><span>없음</span><span></span></div>');
-    const reps = (n.reports || []).map(r => { const nm = BY[r.by] || '리포트', way = d => (d > 0 ? '오르는' : '내리는') + ' 쪽'; // 리포트 채점: 소식의 하루가 끝난 밤에 한 줄씩
-      return '<div class="' + (r.right ? 'good' : 'bad') + '">' + I('book', '', 's') + '<b>' + nm + ' ' + (r.right ? '맞음' : '틀림') + '</b> — ' + esc(r.name) + (r.asset === 'hantang' ? ' 매집, 리포트는 ' + (r.said > 0 ? '진짜' : '털기') + ' 쪽 · 실제는 ' + (r.real > 0 ? '진짜' : '털기') : ', 리포트는 ' + way(r.said) + ' · 실제 소식은 ' + way(r.real)) + '</div>'; }).join('');
+    const reps = (n.reports || []).map(r => { const nm = BY[r.by] || '공부', way = d => (d > 0 ? '오르는' : '내리는') + ' 쪽'; // 알아낸 것 채점: 소식의 하루가 끝난 밤에 한 줄씩
+      return '<div class="' + (r.right ? 'good' : 'bad') + '">' + I('book', '', 's') + '<b>' + nm + ' ' + (r.right ? '맞음' : '틀림') + '</b> — ' + esc(r.name) + (r.asset === 'hantang' ? ' 매집, 알아낸 것은 ' + (r.said > 0 ? '진짜' : '털기') + ' 쪽 · 실제는 ' + (r.real > 0 ? '진짜' : '털기') : r.asset === 'game' && r.by === 'study' && !r.nid ? ' 신작, 알아낸 것은 ' + (r.said > 0 ? '흥행' : '혹평') + ' 쪽 · 실제는 ' + (r.real > 0 ? '흥행' : '혹평') : ', 알아낸 것은 ' + way(r.said) + ' · 실제 소식은 ' + way(r.real)) + '</div>'; }).join('');
     const d = n.worthEnd - n.worthStart;
     const next = []; // 내일 일어날 것만 (고정비 · 원리금은 전날에 미리)
     for (const x of R.notices(S)) if (x.when === 'tomorrow') next.push('<span class="chip hot" title="내일 밤 현금에서 나갑니다">' + I('bill', '', 's') + esc(x.text) + '</span>');
@@ -2272,46 +2351,30 @@
       '<div class="n-house" title="다음 목표까지 온 만큼">' + I(g.kind === 'top' ? 'crown' : 'key') + '<span class="gn">' + g.name + '</span><div class="bar"><div style="width:' + (clamp(g.pct, 0, 1) * 100).toFixed(1) + '%"></div></div><b>' + Math.floor(g.pct * 100) + '%</b><span class="dim">' + won(g.price) + '</span></div>' +
       (next.length ? '<div class="n-next">' + next.join('') + '</div>' : '') + okBtn('다음 날') + '</section>';
   }
-  function optsHtml(m) { // 집 사기(대출 고르기) · 미리 갚기: 고를 것 한 줄씩, 숫자 키로 고르고 Enter
+  function optsHtml(m) { // 집 사기(대출 고르기 — 별장 · 호텔은 더 사기) · 미리 갚기: 고를 것 한 줄씩, 숫자 키로 고르고 Enter
     const row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>';
     const opt = (o, i, body) => '<button class="opt' + (i === m.pick ? ' on' : '') + (o.ok ? '' : ' no') + '" data-do="opt" data-arg="' + i + '"><span class="key">' + (i + 1) + '</span><span class="ob"><b>' + body[0] + '</b><span>' + body[1] + '</span>' + (body[2] ? '<span>' + body[2] + '</span>' : '') + (body[3] ? '<span>' + body[3] + '</span>' : '') + (o.ok ? '' : '<span class="bad lk">' + I('lock', '잠김', 's') + esc(o.why) + '</span>') + '</span></button>';
-    if (m.type === 'lease') { // 원룸 입주: 월세 · 전세
-      const body = o => [o.name + (o.lease === 'jeonse' ? ' — 목돈을 걸고 월세가 없다' : ' — 보증금이 작고 매주 월세가 나간다'),
-        '보증금 ' + won(o.info.need) + ' <i>나갈 때 돌려받음</i> · 지금 나갈 현금 <b class="gold">' + won(Math.max(0, o.info.pay)) + '</b>',
-        '일요일 밤마다 고정비 <b class="' + (o.lease === 'jeonse' ? 'good' : 'gold') + '">' + won(o.info.week) + '</b> <i>끼니 포함</i>'];
-      const i0 = m.opts[0].info;
-      return '<div class="win pop wide corner"><h2>' + I('door', '', 's') + '입주</h2><h3>원룸에 어떻게 들어갈까요?</h3><div class="crows">' +
-        row('gift', '<b class="gold">' + R.HOMES[3].unlock + '</b> 열림') +
-        (i0.refund ? row('wallet', '고시원 예치금 <b class="good">' + won(i0.refund) + '</b>은 돌려받아 보탭니다', 'good') : '') +
-        (i0.settle ? row('bill', '살던 고시원의 이번 주 고정비 <b>' + won(i0.settle) + '</b> <span class="dim">산 날만큼 — 나가면서 냄</span>') : '') +
-        (S.arrears ? row('warn', '밀린 돈 <b>' + won(S.arrears) + '</b>을 갚고 나갑니다', 'bad') : '') + '</div>' +
-        '<div class="opts">' + m.opts.map((o, i) => opt(o, i, body(o))).join('') + '</div>' +
-        '<div class="crows">' + (() => { const we = dayEarn() * 7, sh = o => (we > 0 ? Math.round(o.info.week / we * 100) : 0), a = sh(m.opts[0]), b = sh(m.opts[1]);
-          const hot = n => (n >= 60 ? ' class="bad" title="벌이의 절반을 훌쩍 넘습니다 — 빠듯합니다"' : ''); // 고정비가 벌이의 60%를 넘으면 빨갛게 (대충만 누르면 적자가 되는 선)
-          return row(a >= 60 ? 'warn' : 'coin', '<span title="하루 세 칸을 돈 많이 주는 알바부터 보통으로 했을 때 (같은 알바는 하루 한 번)">지금 벌이는 주 약 <b>' + won(we) + '</b></span> — 고정비가 그중 월세 <b' + hot(a) + '>' + a + '%</b> · 전세 <b' + hot(b) + '>' + b + '%</b>'); })() +
-          row('check', '보증금은 걸어 두는 돈이라 <b>순자산은 그대로</b>입니다. 월세로 들어갔다가 나중에 전세로 갈아탈 수 있습니다', 'good') + '</div>' +
-        '<div class="foot"><span class="dim fl">현금 ' + won(S.cash) + '</span><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn main" data-do="ok">입주 <span class="key">Enter</span></button></div></div>';
-    }
     if (m.type === 'buy') {
-      const h = R.HOMES[m.to], info = m.info, from = R.HOMES[S.tier].name;
-      const days = (7 - (S.day % 7)) % 7 + 1, f = days / 7; // 첫 일요일은 산 날만큼만 (대출 줄 · 미리 갚기 창과 같은 셈)
-      const first = r1k(m.opts[m.pick].fixed * f) + (m.opts[m.pick].loan ? r1k(m.opts[m.pick].loan * info.rate * f) + Math.min(m.opts[m.pick].loan, r1k(m.opts[m.pick].loan / tune.loan_weeks * f)) : 0); // 고른 것의 첫 일요일
-      const body = o => o.lease === 'jeonse' ? [o.name + ' — 대출 없이, 집값이 올라도 내 것은 아니다', '보증금 ' + won(o.deposit) + ' <i>나갈 때 돌려받음</i> · 지금 낼 현금 <b class="gold">' + won(o.cash) + '</b> · 일요일 밤마다 고정비 <b>' + won(o.fixed) + '</b>']
-        : [o.name + (o.loan && o.loan === info.loanMax ? ' (현금 ' + won(o.cash) + '만 있으면 됨)' : ''),
-          (o.loan ? '<span title="빌리는 돈 ' + won(o.loan) + '">대출 ' + cwon(o.loan) + '</span> · ' : '') + '지금 낼 현금 <b class="gold">' + won(o.cash) + '</b> · 일요일 밤마다 ' + (o.loan ? '<b class="gold">' + won(o.fixed + o.weekly) + '</b> <i title="고정비 ' + won(o.fixed) + ' + 원리금 ' + won(o.weekly) + ' (' + tune.loan_weeks + '회에 나눠 갚음)">고정비 ' + cwon(o.fixed) + ' + 원리금 ' + cwon(o.weekly) + ' × ' + tune.loan_weeks + '회</i>' : '고정비 <b' + (R.perk(S, 'thrift') ? ' title="짠돌이 −' + Math.round(tune.perk_thrift * R.perk(S, 'thrift') * 100) + '% 적용"' : '') + '>' + won(o.fixed) + '</b>')]; // 한 줄에: 빌리는 돈 · 지금 낼 현금 · 매주 나갈 돈 (짠돌이로 깎인 것은 설명에)
+      const h = R.HOMES[m.to], info = m.info, from = R.HOMES[S.tier].name, add = !!info.add, first = m.to === OWN;
+      const days = (7 - (S.day % 7)) % 7 + 1, f = days / 7, pk = m.opts[m.pick]; // 첫 일요일은 산 날만큼만 (대출 줄 · 미리 갚기 창과 같은 셈)
+      const firstDue = r1k(pk.fixed * f) + r1k(pk.weekly * f); // 고른 것의 첫 일요일 (어림)
+      const body = o => [o.name + (o.loan && o.loan === info.loanMax ? ' (현금 ' + won(o.cash) + '만 있으면 됨)' : ''),
+        (o.loan ? '<span title="빌리는 돈 ' + won(o.loan) + (info.keep ? ' · 남은 대출 ' + won(info.keep) + '과 합쳐 다시 ' + tune.loan_weeks + '회에 나눠 갚습니다' : '') + '">대출 ' + cwon(o.loan) + '</span> · ' : '') + '지금 낼 현금 <b class="gold">' + won(o.cash) + '</b> · 일요일 밤마다 ' + (o.weekly ? '<b class="gold">' + won(o.fixed + o.weekly) + '</b> <i title="고정비 ' + won(o.fixed) + ' + 원리금 ' + won(o.weekly) + (info.keep ? ' (남은 대출 포함)' : '') + (o.loan ? ' (' + tune.loan_weeks + '회에 나눠 갚음)' : '') + '">고정비 ' + cwon(o.fixed) + ' + 원리금 ' + cwon(o.weekly) + (o.loan ? ' × ' + tune.loan_weeks + '회' : '') + '</i>' : '고정비 <b' + (R.perk(S, 'thrift') ? ' title="짠돌이 −' + Math.round(tune.perk_thrift * R.perk(S, 'thrift') * 100) + '% 적용"' : '') + '>' + won(o.fixed) + '</b>')]; // 한 줄에: 빌리는 돈 · 지금 낼 현금 · 매주 나갈 돈 (짠돌이로 깎인 것은 설명에)
       const earn = dayEarn(); // 지금 벌이 (견줄 숫자)
-      const sold = R.leaseOf(S) === 'own' && S.tier >= 4;
-      return '<div class="win pop wide' + (m.to > 4 ? ' buy' : '') + ' corner"><h2>' + I('key', '', 's') + (m.jeonse ? '집 들어가기' : '집 사기') + '</h2><h3>' + h.name + (m.jeonse ? '에 어떻게 들어갈까요?' : jo(h.name, '을', '를') + ' 살까요?') + '</h3><div class="crows">' +
-        row('key', '값 <b>' + won(info.price) + '</b>' + eokTag(info.price) + (m.to === 4 ? ' <span class="dim">현금으로만</span>' : ' <span class="dim">부동산 시세를 따라 오르내림</span>')) +
-        (m.to > 4 ? row('shield', '신용 <b>' + info.grade + '등급</b> — ' + (info.loanMax ? '값의 ' + Math.round(info.ltv * 100) + '%(' + won(info.loanMax) + ')까지 빌릴 수 있고 한 주 이자 ' + pct1(info.rate) : '대출이 나오지 않습니다 (6등급 = 400점부터)'), info.loanMax ? '' : 'bad') : '') +
-        (info.sell > 0 ? row('gift', (sold ? '살던 ' + from + jo(from, '이', '가') + ' 팔려' : '살던 ' + from + '의 보증금을 돌려받아') + ' 보태지는 돈 <b class="good">' + won(info.sell) + '</b>' + (sold ? ' <span class="dim">지금 시세 − 대출</span>' : ''), 'good')
-          : info.sell < 0 ? row('warn', '살던 ' + from + jo(from, '을', '를') + ' 팔아도 대출이 <b>' + won(-info.sell) + '</b> 남습니다 <span class="dim">들어가면서 함께 갚음 (지금 낼 현금에 들어 있음)</span>', 'bad') : '') +
+      const sold = R.leaseOf(S) === 'own' && S.tier >= OWN && !add;
+      return '<div class="win pop wide buy corner"><h2>' + I('key', '', 's') + (add ? '집 더 사기' : '집 사기') + '</h2><h3>' + h.name + jo(h.name, '을', '를') + (add ? ' 더 살까요?' : ' 살까요?') + '</h3><div class="crows">' +
+        row('key', '값 <b>' + won(info.price) + '</b>' + eokTag(info.price) + ' <span class="dim">부동산 시세를 따라 오르내림</span>') +
+        row('shield', '신용 <b>' + info.grade + '등급</b> — ' + (info.loanMax ? '값의 ' + Math.round(info.ltv * 100) + '%(' + won(info.loanMax) + ')까지 빌릴 수 있고 한 주 이자 ' + pct1(info.rate) : '대출이 나오지 않습니다 (6등급 = 400점부터)'), info.loanMax ? '' : 'bad') +
+        (add ? row('check', '살던 집은 <b>팔지 않습니다</b> — ' + R.estView(S).map(x => x.name).join(' · ') + jo(R.estView(S).map(x => x.name).join(''), '은', '는') + ' 그대로 두고 한 채 더 삽니다' + (info.keep ? ' <span class="dim">남은 대출 ' + won(info.keep) + '도 그대로 (새로 빌리면 합쳐서 다시 나눠 갚음)</span>' : ''), 'good')
+          : info.sell > 0 ? row('gift', (sold ? '살던 ' + from + jo(from, '이', '가') + ' 팔려' : '살던 ' + from + '의 보증금을 돌려받아') + ' 보태지는 돈 <b class="good">' + won(info.sell) + '</b>' + (sold ? ' <span class="dim">지금 시세 − 대출</span>' : ''), 'good')
+            : info.sell < 0 ? row('warn', '살던 ' + from + jo(from, '을', '를') + ' 팔아도 대출이 <b>' + won(-info.sell) + '</b> 남습니다 <span class="dim">사면서 함께 갚음 (지금 낼 현금에 들어 있음)</span>', 'bad') : '') +
         (S.arrears ? row('warn', '밀린 고정비 <b>' + won(S.arrears) + '</b> — 사면서 먼저 갚습니다', 'bad') : '') +
-        (info.settle ? row('bill', '살던 ' + from + '의 이번 주 고정비 <b>' + won(info.settle) + '</b> <span class="dim">산 날만큼 — 나가면서 냄</span>') : '') + '</div>' +
+        (info.settle ? row('bill', (add ? '이번 주에 이미 산 날만큼의 고정비 · 이자 <b>' : '살던 ' + from + '의 이번 주 고정비 <b>') + won(info.settle) + '</b> <span class="dim">산 날만큼 — 사면서 냄</span>') : '') + '</div>' +
         '<div class="opts">' + m.opts.map((o, i) => opt(o, i, body(o))).join('') + '</div>' +
-        '<div class="crows">' + (days < 7 ? row('calendar', '첫 일요일은 산 날만큼(' + days + '일치)만: 고른 것이면 ' + won(first) + ' — 그다음부터 위의 금액') : '') +
-        (m.to > 4 ? row('warn', '<span title="하루 세 칸을 돈 많이 주는 알바부터 보통으로 했을 때 (같은 알바는 하루 한 번)">지금 벌이는 주 약 <b>' + won(earn * 7) + '</b>.</span> 대출 이자 한 주 ' + pct1(info.rate) + ' — <b>두 번 연속 못 내면 압류되어 한 단계 아래로</b>', 'bad') : m.to === 4 ? row('check', '내 집을 사면 <b>1막 끝</b> — 축하 뒤 계속합니다', 'good') : '') + '</div>' +
-        '<div class="foot"><span class="dim fl">현금 ' + won(S.cash) + '</span><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn warm" data-do="ok">' + (m.jeonse ? '들어간다' : '산다') + ' <span class="key">Enter</span></button></div></div>';
+        '<div class="crows">' + (days < 7 ? row('calendar', '첫 일요일은 산 날만큼(' + days + '일치)만: 고른 것이면 ' + won(firstDue) + '쯤 — 그다음부터 위의 금액') : '') +
+        row('warn', '<span title="하루 세 칸을 돈 많이 주는 알바부터 보통으로 했을 때 (같은 알바는 하루 한 번)">지금 벌이는 주 약 <b>' + won(earn * 7) + '</b>.</span> 대출 이자 한 주 ' + pct1(info.rate) + ' — <b>두 번 연속 못 내면 ' + (add ? h.name + jo(h.name, '이', '가') + ' 압류됩니다 (아래 집은 남음)' : '압류되어 한 단계 아래로') + '</b>', 'bad') +
+        (first ? row('check', '아파트를 사면 <b>1막 끝</b> — 첫 내 집입니다. 축하 뒤 계속합니다', 'good') : '') + '</div>' +
+        '<div class="foot"><span class="dim fl">현금 ' + won(S.cash) + '</span><button class="btn" data-do="no">아직 <span class="key">Space</span></button><button class="btn warm" data-do="ok">산다 <span class="key">Enter</span></button></div></div>';
     }
     const l = m.l, body = o => [o.name + ' 갚기 — ' + won(o.amt), '갚은 뒤 잔액 ' + won(o.bal) + ' · 남은 회 ' + l.left + ' → <b>' + o.left + '</b> · 앞으로 낼 이자 <b class="good">−' + won(o.saved) + '</b>', '이번 일요일 원리금 <b class="gold">' + won(o.next) + '</b> <i>안 갚으면 ' + num(m.due) + '</i>'];
     return '<div class="win pop wide corner"><h2>' + I('bill', '', 's') + '미리 갚기</h2><h3>대출을 얼마나 갚을까요?</h3><div class="crows">' +
@@ -2328,10 +2391,10 @@
       return '<div class="ach' + (got ? ' got' : '') + '" title="' + a.hint + '">' + I(got ? a.icon : 'lock') + '<b>' + (got ? a.name : '???') + '</b>' + (got ? '' : '<span>' + a.hint + '</span>') + '</div>';
     }).join('') + '</div><div class="rec">' + recChips() + '</div>' + okBtn('닫기') + '</div>';
   }
-  function recChips() { // 판 밖에 남는 기록: 시작한 판 · 내 집(1막 끝) 최단 · 엔딩(한국 최고 부자) 최단, 아직 엔딩이 없으면 가장 높이 간 곳
+  function recChips() { // 판 밖에 남는 기록: 시작한 판 · 내 집(1막 끝) 최단 · 엔딩(서울역의 전설) 최단, 아직 엔딩이 없으면 가장 높이 간 곳
     return '<span class="chip" title="시작한 판 수">' + I('dice', '', 's') + meta.runs + '판</span>' +
       (meta.homes ? '<span class="chip" title="내 집을 산 판(1막 끝) ' + meta.homes + '번 · 가장 빨리 산 날">' + I('key', '', 's') + '내 집 최단 ' + meta.act1Best + '일 · ' + meta.act1Rank + '</span>' : '') +
-      (meta.bestDay ? '<span class="chip hot" title="한국 최고 부자 선언 ' + meta.wins + '번 · 가장 빨리 한 날">' + I('crown', '', 's') + '최고 부자 최단 ' + meta.bestDay + '일 · ' + meta.bestRank + '</span>'
+      (meta.bestDay ? '<span class="chip hot" title="' + TOPN + ' 선언 ' + meta.wins + '번 · 가장 빨리 한 날">' + I('crown', '', 's') + '전설 최단 ' + meta.bestDay + '일 · ' + meta.bestRank + '</span>'
         : meta.bestTier ? '<span class="chip" title="가장 높이 올라간 곳">' + I('target', '', 's') + '최고 ' + R.HOMES[Math.min(9, meta.bestTier)].name + '</span>' : '');
   }
   function helpHtml() { // 아이콘 사전: 구역마다 그 구역에 나오는 아이콘과 뜻
@@ -2339,14 +2402,14 @@
     const dots = (n, t) => '<span><span class="rel">' + [1, 2, 3].map(k => '<i class="' + (n >= k ? 'on' : '') + '"></i>').join('') + '</span>' + t + '</span>';
     const sec = (ic, name, chips, note) => '<div class="hz"><b>' + I(ic, '', 's') + name + '</b><div>' + chips.join('') + (note ? '<em>' + note + '</em>' : '') + '</div></div>';
     return '<div class="win book help corner"><h2>' + I('help', '', 's') + '도움말</h2><h3>아이콘 읽는 법</h3><div class="hzs">' +
-      sec('calendar', '위쪽 띠', [c('calendar', '며칠째 (이번 주 일곱 칸)'), c('bill', '일요일 칸: 정산 날과 나갈 돈'), c('sun', '오전'), c('noon', '오후'), c('moon', '저녁'), c('fire', '콤보'), c('cash', '현금'), c('wallet', '순자산'), c('key', '다음 목표 (되면 버튼)'), c('trophy', '업적'), c('home', '제목으로 (저장됨)')], '기한은 없습니다. 내 집을 사면 1막 끝, 호텔에서 한국 최고 부자를 선언하면 엔딩') +
-      sec('door', '나', [c('door', '사는 곳 · 계약(월세 · 전세 · 매매)'), c('star', '레벨과 경험치'), c('hp', '체력 · 컨디션'), c('rocket', '사업 · 키우기 (내 집부터)'), c('bill', '빚 (주담대 + 마이너스 통장)'), c('plus', '고른 특성')], '체력: 집이 좋을수록 밤에 많이 돌아옵니다 (서울역 ' + tune.sleep_station + ' → 호텔 ' + tune.sleep_hotel + '). 체력이 넉넉하면 "쌩쌩"(일당 +' + Math.round(tune.cond_good_pay * 100) + '%), 바닥이면 "지침"(−' + Math.round(tune.cond_tired_cut * 100) + '%). 모자란 채 일하면(무리) 끝나고 쓰러질 수 있습니다 — 응급실비 · 남은 칸 · 다음 날 오전을 잃습니다') +
+      sec('calendar', '위쪽 띠', [c('calendar', '며칠째 (이번 주 일곱 칸)'), c('bill', '일요일 칸: 정산 날과 나갈 돈'), c('sun', '오전'), c('noon', '오후'), c('moon', '저녁'), c('fire', '콤보'), c('cash', '현금'), c('wallet', '순자산'), c('key', '다음 목표 (되면 버튼)'), c('trophy', '업적'), c('home', '제목으로 (저장됨)')], '기한은 없습니다. 첫 내 집(아파트)을 사면 1막 끝, 호텔까지 사고 ' + TOPN + '을 선언하면 엔딩') +
+      sec('door', '나', [c('door', '사는 곳 · 계약(월세 · 전세 · 매매)'), c('star', '레벨과 경험치'), c('hp', '체력 · 컨디션'), c('rocket', '사업 · 키우기 (전세부터)'), c('bill', '빚 (주담대 + 마이너스 통장)'), c('plus', '고른 특성')], '체력: 집이 좋을수록 밤에 많이 돌아옵니다 (서울역 ' + tune.sleep_station + ' → 호텔 ' + tune.sleep_hotel + '). 체력이 넉넉하면 "쌩쌩"(일당 +' + Math.round(tune.cond_good_pay * 100) + '%)' + (tune.cond_tired_cut > 0 ? ', 바닥이면 "지침"(−' + Math.round(tune.cond_tired_cut * 100) + '%)' : '') + '. 모자란 채 일하면(무리) 끝나고 쓰러질 수 있습니다 — 응급실비 · 남은 칸 · 다음 날 오전을 잃습니다') +
       sec('quest', '상태창', [c('quest', '지금 할 퀘스트'), c('gift', '끝내면 받는 것'), c('door', '옮기기 · 사기 · 차리기 버튼'), c('bill', '정산 알림 (전날 · 당일)'), c('star', '고른 꿈과 본 장면')], '정산(고정비 · 원리금 · 이자)은 일요일 밤에 현금에서 나갑니다. 모자라면 마이너스 통장에서 자동으로 빌려 내고, 그래도 안 되면 연체 — 신용점수가 깎이고, 두 번 연속이면 한 단계 내려갑니다') +
-      sec('sun', '오늘', [c('coin', '일당'), c('hp', '드는 체력'), c('skip', '대충'), c('check', '오늘 마감'), c('warn', '무리 (쓰러질 확률)'), c('book', '공부'), c('rocket', '쉬어도 + : 사업 매출'), c('typhoon', '세상 사건 (날씨 · 재난 · 경제)')], '같은 알바는 하루 한 번. 알바는 집을 올릴 때마다 늘고, 넷을 넘으면 ← → 로 넘깁니다. 세상 사건이 닥친 날은 못 하는 일이 있습니다. 대충 = 미니게임 없이 일당의 일부. 강도는 시작 전 화면에서 — 올릴수록 빠르고 일당 ×' + tune.int_pay_0 + '~×' + tune.int_pay_3 + ' · 체력이 더 듭니다') +
-      sec('map', '로드맵', [c('cash', '하룻밤 요금'), c('wallet', '보증금 (돌려받는 돈)'), c('bill', '주 고정비'), c('bed', '자면 돌아오는 체력'), c('key', '집 값'), c('rocket', '열리는 사업'), c('lock', '아직 잠김')], '고시원은 예치금, 원룸은 월세(보증금 작음 · 고정비 큼) 또는 전세(보증금 큼 · 고정비 작음), 내 집은 현금으로 삽니다. 아파트 · 주택은 전세로 들어가거나 주담대를 끼고 삽니다. 지금 사는 칸에는 내 모습이 서 있습니다') +
-      sec('chart', '주식 · 코인', [c('chart', '장 보기'), c('wallet', '내 보유'), c('cart', '사기'), c('sell', '팔기'), c('percent', '수수료'), c('bolt', '배율'), c('skull', '청산'), c('play', '코인 연습')], '주식은 찜질방부터. 종목을 누르면 차트가 뜨고 몇 주를 살지 골라 삽니다. 종목은 사는 곳을 따라 늘어납니다 — 튼튼은행은 배당, 꿀잼게임즈는 신작, 뚝딱건설은 부동산 시세, 다담아ETF 는 주식(작전주 빼고)의 평균, 거꾸로ETF 는 그 반대') +
-      sec('news', '뉴스·공부', [dots(3, '공시'), dots(2, '기사'), dots(1, '찌라시'), c('up', '호재'), c('down', '악재'), c('eye', '리포트가 본 방향'), c('book', '투자 공부 단계')], '오늘 소식은 아침 장 전에 이미 값에 들어가 있습니다. 공부 = 한 칸과 체력을 써서 고른 종목의 내일을 미리 봅니다. 공부가 쌓이면 단계가 올라 더 잘 맞고(' + Math.round(tune.study_acc * 100) + '% → ' + Math.round((tune.study_acc + 3 * tune.know_acc_step) * 100) + '%), 두 종목을 읽고, 부동산 전망 · 속보 경보가 열립니다. 날씨 예보는 전날 아침에 뜨고 빗나갈 수 있습니다') +
-      sec('building', '부동산 · 은행 · 가게', [c('building', '상가 · 건물'), c('coin', '임대수익'), c('shield', '신용등급'), c('bank', '마이너스 통장'), c('cart', '사 먹기 · 옷 · 살림')], '상가를 사 두면 일요일 밤마다 임대수익(세입자가 나가면 잠시 0). 신용등급은 정산을 제때 내면 오르고 대출 한도 · 이자를 정합니다 — 은행 탭의 "보고서"에 점수의 다섯 항목과 등급표. 가게에서는 하루 한 번 사 먹고, 옷(입은 한 벌만 효과)과 살림을 삽니다') +
+      sec('sun', '오늘', [c('coin', '일당'), c('hp', '드는 체력'), c('skip', '대충'), c('check', '오늘 마감'), c('warn', '무리 (쓰러질 확률)'), c('book', '공부'), c('rocket', '쉬어도 + : 사업 매출'), c('news', '브리핑 (아침 소식 다시 보기)'), c('typhoon', '세상 사건 (날씨 · 재난 · 경제)')], '같은 알바는 하루 한 번. 알바는 집을 올릴 때마다 늘고, 넷을 넘으면 ← → 로 넘깁니다. 세상 사건이 닥친 날은 못 하는 일이 있습니다. 대충 = 미니게임 없이 일당의 일부. 강도는 시작 전 화면에서 — 올릴수록 빠르고 일당 ×' + tune.int_pay_0 + '~×' + tune.int_pay_3 + ' · 체력이 더 듭니다') +
+      sec('map', '로드맵', [c('cash', '하룻밤 요금'), c('wallet', '보증금 (돌려받는 돈)'), c('bill', '주 고정비'), c('bed', '자면 돌아오는 체력'), c('key', '집 값'), c('rocket', '열리는 사업'), c('lock', '아직 잠김')], '고시원 · 원룸 · 전세는 보증금을 걸고 옮깁니다(나갈 때 돌려받음 — 전세는 보증금이 크고 월세가 없습니다). 아파트가 첫 내 집 — 주담대를 끼고 삽니다. 주택은 살던 아파트를 팔아 옮기고, 별장 · 호텔은 살던 집을 둔 채 더 삽니다. 지금 칸에는 내 모습이 서 있습니다') +
+      sec('chart', '주식 · 코인', [c('chart', '장 보기'), c('wallet', '내 보유'), c('cart', '사기'), c('sell', '팔기'), c('percent', '수수료'), c('bolt', '배율'), c('skull', '청산'), c('play', '코인 연습')], '주식은 찜질방부터. 장 보기의 작은 차트는 지난 열흘 — 종목을 누르면 큰 차트가 뜨고(마우스를 올리면 그 자리의 값) 몇 주를 살지 골라 삽니다. 종목은 사는 곳을 따라 늘어납니다 — 튼튼은행은 배당, 꿀잼게임즈는 신작, 뚝딱건설은 부동산 시세, 다담아ETF 는 주식(작전주 빼고)의 평균, 거꾸로ETF 는 그 반대') +
+      sec('news', '브리핑 · 공부', [dots(3, '공시'), dots(2, '기사'), dots(1, '찌라시'), c('up', '호재'), c('down', '악재'), c('calendar', '예고 (며칠 먼저 뜬 소식)'), c('eye', '공부로 알아낸 방향'), c('book', '투자 공부 단계')], '아침마다 브리핑이 뜹니다 — 오늘 할 일 · 시세 · 오늘 소식 · 예고. 소식은 뜬 아침 장 전에 이미 값에 들어가 있습니다. 공부 = 한 칸과 체력을 써서 사흘 안에 날 소식 가운데 하나의 방향을 알아냅니다(어느 소식인지는 못 고릅니다). 공부가 쌓이면 더 잘 맞고(' + Math.round(tune.study_acc * 100) + '% → ' + Math.round((tune.study_acc + 3 * tune.know_acc_step) * 100) + '%), 한 번에 둘을 알아내고, 부동산 전망 · 속보 경보가 열립니다. 날씨 예보는 전날 아침에 뜨고 빗나갈 수 있습니다') +
+      sec('building', '부동산 · 은행 · 가게', [c('building', '상가 · 건물'), c('coin', '임대수익'), c('shield', '신용등급'), c('bank', '마이너스 통장'), c('cart', '사 먹기 · 옷 · 살림')], '상가를 사 두면 일요일 밤마다 임대수익(세입자가 나가면 잠시 0). 신용등급은 정산을 제때 내면 오르고 대출 한도 · 이자를 정합니다 — 은행 탭의 "보고서"에 점수의 다섯 항목과 등급표. 가게에서는 하루 한 번 사 먹고, 옷(가진 것 전부 효과 — 입은 옷은 모습만)과 살림을 삽니다') +
       '</div><div class="foot"><button class="btn small" data-do="fxtoggle" title="폭죽 · 흔들림 · 도장 · 동전을 끕니다">' + I(meta.fxOff ? 'check' : 'sparkle', '', 's') + '효과 줄이기: ' + (meta.fxOff ? '켜짐' : '꺼짐') + '</button><span style="flex:1"></span><button class="btn main" data-do="ok">닫기 <span class="key">Space</span></button></div></div>';
   }
 
@@ -2354,10 +2417,11 @@
   // ── 제목 · 결과 · 등장물 ──
   function renderTitle() {
     const s = hasSave(), total = R.achList().length;
-    $('s-title').innerHTML = '<div class="bg">' + art('title') + '</div><div class="t-box"><div class="tag">무일푼에서 한국 최고 부자까지</div><h1>서울역<br>상태창</h1>' +
-      '<div class="lead">서울역 벤치에서 눈을 떴더니 나에게만 보이는 상태창이 떴다. 꿈 하나를 품고 알바로 버티고, 방을 구하고, 내 집을 사고, 사업과 건물을 키워 한국 최고 부자가 되어라.</div>' +
+    try { if (window.PxArt && window.PxArt.setWear) window.PxArt.setWear('', meta.look || 0); } catch (e) { /* 모습을 못 바꿔도 제목은 뜬다 */ } // 제목의 큰 그림도 고른 모습으로
+    $('s-title').innerHTML = '<div class="bg">' + art('title') + '</div><div class="t-box"><div class="tag">서울역 벤치에서 ' + TOPN + '까지</div><h1>서울역<br>상태창</h1>' +
+      '<div class="lead">서울역 벤치에서 눈을 떴더니 나에게만 보이는 상태창이 떴다. 꿈 하나를 품고 알바로 버티고, 방을 구하고, 내 집을 사고, 사업과 건물을 키워 ' + TOPN + '이 되어라.</div>' +
       '<div class="t-form"><label for="name">이름</label><input id="name" maxlength="8" placeholder="나" value="' + esc(ui.name) + '" autocomplete="off"><label for="code" title="같은 코드면 같은 시세의 판이 시작됩니다">' + I('dice', '', 's') + '판 코드</label><input id="code" maxlength="7" placeholder="비우면 새 판" autocomplete="off"></div>' +
-      '<div class="t-looks" title="후드 색 — 꾸미기만 (효과 없음). 옷은 판 안의 가게에서 삽니다"><label>후드 색</label>' + [0, 1, 2, 3].map(n => '<button class="look' + ((meta.look || 0) === n ? ' on' : '') + '" data-do="look" data-arg="' + n + '" title="' + ['파랑', '빨강', '초록', '회색'][n] + '">' + art('hero', '', n) + '</button>').join('') + '</div>' +
+      looksHtml() +
       '<div class="t-hint">판 코드: 같은 코드면 같은 시세의 판 (결과 카드에 적힘) · 오늘의 판: 오늘은 누구나 같은 판</div>' +
       '<div class="t-btns">' + (s ? '<button class="btn main" data-do="continue">이어하기 (' + s.day + '일째) <span class="key">Enter</span></button>' : '') +
       '<button class="btn' + (s ? (ui.askNew === 'new' ? ' warm' : '') : ' main') + '" data-do="new">' + (ui.askNew === 'new' ? '하던 판을 지우고 새로 시작' : '새로 시작') + (s ? '' : ' <span class="key">Enter</span>') + '</button>' +
@@ -2365,14 +2429,22 @@
       '<div class="rec"><button class="chip go" data-do="help">' + I('help', '', 's') + '도움말</button>' + (GUIDE ? '<button class="chip go" data-do="tuttoggle" title="' + (meta.tut === 2 ? '끝냈거나 끈 안내입니다 — 누르면 다음 새 판에서 다시 봅니다' : '새 판을 시작하면 첫날을 따라가며 알려 줍니다 (하던 판에는 뜨지 않음) — 누르면 끕니다') + '">' + I('info', '', 's') + '첫 판 안내 ' + (meta.tut === 2 ? '꺼짐' : '켜짐') + '</button>' : '') + '<button class="chip go" data-do="achs">' + I('trophy', '', 's') + '업적 ' + achCount() + ' / ' + total + '</button>' + recChips() + '</div>' +
       '<div class="t-keys"><b>마우스</b>만으로 전부 됩니다. 키보드: <b>1~6</b> 고르기 · <b>Space</b> 넘기기 · <b>M</b> 소리</div></div>';
   }
+  const LOOK_NAMES = [['파랑', '빨강', '초록', '회색', '주황', '노랑'], ['흑갈색', '밝은 갈색', '금발', '잿빛'], ['회색', '남색', '갈색', '풀색']]; // 후드 · 머리 · 바지
+  const LOOK_SW = [['b', 'r', 'g', 'e', 'o', 'y'], ['H', 'n', 'y', 'e'], ['E', 'B', 'n', 'G']]; // 견본 색 (팔레트 글자 — pxart.js 의 LOOK_HOOD · LOOK_HAIR · LOOK_PANTS 와 같은 차례)
+  function looksHtml() { // 꾸미기: 왼쪽에 지금 모습, 오른쪽에 후드 · 머리 · 바지 색 줄 (2026-11-25 "후드 말고도 다른 곳도 더 바꿀 수 있는지?")
+    const d = lookParts(meta.look), part = ['hood', 'hair', 'pants'], lab = ['후드', '머리', '바지'];
+    return '<div class="t-looks" title="꾸미기만 — 효과는 없습니다. 옷은 판 안의 가게에서 삽니다"><span class="look-me" aria-label="지금 모습">' + art('hero', '', meta.look || 0) + '</span><div class="look-rows">' +
+      part.map((p, i) => '<div class="look-row" role="group" aria-label="' + lab[i] + ' 색"><label>' + lab[i] + '</label>' + LOOK_SW[i].map((k, n) => '<button class="sw' + (d[i] === n ? ' on' : '') + '" data-do="look" data-arg="' + p + ':' + n + '" aria-pressed="' + (d[i] === n) + '" title="' + lab[i] + ' — ' + LOOK_NAMES[i][n] + '" style="--sw:' + (PX[k] || '#888') + '"><i></i></button>').join('') + '</div>').join('') + '</div></div>';
+  }
   function renderResults() {
-    const e = S.ended, st = S.stats, a = S.act1; // 끝은 한국 최고 부자 선언 하나뿐 (실패 결과 화면은 없다)
+    const e = S.ended, st = S.stats, a = S.act1; // 끝은 서울역의 전설 선언 하나뿐 (실패 결과 화면은 없다)
+    try { if (window.PxArt && window.PxArt.setWear) window.PxArt.setWear(S.wear, S.look); } catch (e2) { /* 그림은 그대로라도 결과는 뜬다 */ }
     const stat = (ic, title, val, c) => '<div>' + I(ic, '', 's') + '<span>' + title + '</span><b' + (c ? ' class="' + c + '"' : '') + '>' + val + '</b></div>'; // 결과 화면은 한 번 읽는 곳이라 이름을 붙여 둠
     const got = R.achList().filter(x => ui.newAch.indexOf(x.id) >= 0);
     $('s-results').innerHTML = '<div class="bg">' + art('ending', 'top') + '</div><div class="e-box corner">' +
-      '<h2>최종 퀘스트 완료</h2><h1>한국 최고 부자</h1><div class="rank" title="며칠 만에 선언했는지로 정해지는 등급 (' + tune.rank_s + '일까지 S · ' + tune.rank_a + '일까지 A · ' + tune.rank_b + '일까지 B)">' + e.rank + '</div>' +
+      '<h2>최종 퀘스트 완료</h2><h1>' + TOPN + '</h1><div class="rank" title="며칠 만에 선언했는지로 정해지는 등급 (' + tune.rank_s + '일까지 S · ' + tune.rank_a + '일까지 A · ' + tune.rank_b + '일까지 B)">' + e.rank + '</div>' +
       '<p class="grades">등급: S ' + tune.rank_s + '일 · A ' + tune.rank_a + '일 · B ' + tune.rank_b + '일 안, 그 뒤는 C</p>' +
-      '<p>' + esc(S.name) + ' 님은 <b class="gold">' + e.day + '일 만에</b> 순자산 ' + won(e.worth) + eokTag(e.worth) + '으로 한국 최고 부자를 선언했습니다.' + (a ? ' 서울역 벤치에서 내 집까지 ' + a.day + '일(' + a.rank + '), 거기서 호텔 맨 위층까지 ' + (e.day - a.day) + '일.' : '') + '</p>' +
+      '<p>' + esc(S.name) + ' 님은 <b class="gold">' + e.day + '일 만에</b> 순자산 ' + won(e.worth) + eokTag(e.worth) + '으로 ' + TOPN + '을 선언했습니다.' + (a ? ' 서울역 벤치에서 첫 내 집까지 ' + a.day + '일(' + a.rank + '), 거기서 호텔 맨 위층까지 ' + (e.day - a.day) + '일.' : '') + '</p>' +
       (S.dream ? '<p class="epi" title="꿈: ' + esc(R.dreamView(S).name) + '">' + I('star', '', 's') + ' ' + esc(R.dreamView(S).end) + '</p>' : '') +
       '<div class="e-stats">' + stat('coin', '알바 · 사업', won(st.alba)) + stat('chart', '투자', sign(st.trade), cls(st.trade)) + stat('bill', '고정비', won(st.fixed)) +
       stat('rocket', '사업', R.BIZ[S.biz || 0].name) + stat('skull', '압류', (st.foreclosed || 0) + '번') + stat('star', '레벨', 'Lv.' + S.lv) + '</div>' +

@@ -77,6 +77,7 @@
     function drawHeroCheer(g, x, y, glow) {
       // 열쇠 둘레 빛 (점무늬)
       if (glow) for (let j = -6; j <= 8; j++) for (let i = -6; i <= 8; i++) { const d = Math.hypot(i - 1, j - 1); if (d < 8 && d > 4 && ((x + i + y + j) & 1)) P(g, x + 22 + i, y - 18 + j, 1, 1, glow); }
+      const body = () => { // 주인공의 몸: 고른 모습(후드 · 머리 · 바지) · 입은 옷의 색으로 (2026-11-25 — 엔딩 그림만 처음 모습 그대로였다)
       // 머리 위 삐침 + 몸
       P(g, x + 11, y - 2, 1, 2, 'k'); P(g, x + 12, y - 3, 2, 1, 'k'); P(g, x + 10, y - 1, 1, 1, 'k');
       map(g, x, y, rowsJoy());
@@ -89,6 +90,8 @@
       // 소매 끝 + 주먹
       P(g, x + 20, y + 2, 5, 1, 'k'); P(g, x + 21, y + 3, 3, 1, 'b');
       map(g, x + 19, y - 4, ['.kkkk.', 'kppppk', 'kpPppk', '.kkkk.'].map(s => s.replace(/\./g, '.')));
+      };
+      if (A.asHero) A.asHero(body); else body();
       drawKey(g, x + 19, y - 17);
       sparkle(g, x + 29, y - 18, 'w'); sparkle(g, x + 15, y - 12, 'w'); P(g, x + 30, y - 9, 1, 1, 'Y');
     }
@@ -437,8 +440,9 @@
       try { const r = fn.apply(this, arguments); if (r != null) return r; } catch (e) { if (window.console) console.warn('pxtitle', name, e); }
       return old[name] ? old[name].apply(this, arguments) : '';
     };
-    Old.title = safe('title', () => img('title', '아침의 서울역 광장', drawTitle));
-    Old.ending = safe('ending', kind => ENDING[kind] ? img('ending_' + kind, ENDING[kind][0], ENDING[kind][1]) : null);
+    const wk = () => (A.wearKey ? A.wearKey() : ''); // 고른 모습 · 입은 옷이 바뀌면 다시 그린다 (2026-11-25 "처음 부분 후드색 변경이 안됨": 제목의 큰 그림이 한 번 그려진 채 남아 있었다)
+    Old.title = safe('title', () => img('title_' + wk(), '아침의 서울역 광장', drawTitle));
+    Old.ending = safe('ending', kind => ENDING[kind] ? img('ending_' + kind + '_' + wk(), ENDING[kind][0], ENDING[kind][1]) : null);
     window.PxTitle = { drawTitle, drawTop, drawHome, drawHeroCheer, W, H }; // 견본 · 점검용
   } catch (e) {
     if (typeof console !== 'undefined') console.warn('pxtitle.js 를 불러오지 못해 예전 그림을 씁니다', e);

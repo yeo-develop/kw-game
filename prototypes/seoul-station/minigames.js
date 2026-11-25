@@ -378,7 +378,7 @@
           const k = clamp(endT / 0.15, 0, 1);
           dots(g, 0, 0, LW, LH, 'k', 0.3 * k);
           band(g, L(H / 2), Math.round(18 * Math.min(1, Math.max(0.3, pop(k)))));
-          say = ['끝!', k > 0.5 ? 64 : 32, 'w', H / 2];
+          say = [impl.endSay || '끝!', k > 0.5 ? 64 : 32, 'w', H / 2]; // endSay: 끝 띠의 글자 (배달은 "도착!")
         }
         // 낮은 해상도 화면을 정수 배로 키워 찍는다 (변환을 풀고 실제 점 크기로)
         ctx.save();
@@ -1299,13 +1299,17 @@
     for (const g of pl.pinGaps) pins.push({ lane: pl.L[g], at: g ? (rowT(g - 1) + rowT(g)) / 2 : rowT(0) - 0.5 * gap, y: -999, got: false, t: 0 });
     const S = { lane: 1, x: laneX(1), lean: 0, inv: 0, crashes: 0, got: 0, total: nPins, obs: obs, pins: pins, safe: pl.L, rowAt: function (k) { return wp.inv(rowT(k)); }, rows: R, rEff: rEff, tries: tries, pop: 0, edge: 0, edgeDir: 0, road: 0 };
     return {
-      title: '배달', howto: '좌우로 차를 피하고 초록 지점 밟기',
+      title: '배달', endSay: '도착!', howto: '좌우로 차를 피하고 초록 지점 밟기',
       how: ['방향키로 차선을 바꿔 차를 피한다', '초록 핀이 있는 차선으로 지나가면 배달 완료 — 부딪히면 감점'],
       controls: [{ code: 'ArrowLeft', label: '왼쪽 차선' }, { code: 'ArrowRight', label: '오른쪽 차선' }],
       state: S,
       tick: function (dt, wt, playing) {
-        const u = wp.tau(wt);                                                // 흐른 시간 (점점 빨라짐 반영)
+        const u = wp.tau(Math.min(wt, seconds));                             // 흐른 시간 (점점 빨라짐 반영). 끝나면 집 앞에서 멈춘다
         S.road = u * vb;
+        if (wt >= seconds - 1e-6 && !S.home) {                               // 도착: 끝나는 순간 길 끝의 집 앞 (2026-11-25 "허무하게 끝나는 느낌 … 집 도착하는걸로")
+          S.home = 1; S.pop = 1;
+          fx.ring(S.x, SY, P.gold, 16, 80); fx.burst(S.x, SY - 30, P.gold, 9, 200); // 끝 띠의 글자는 "도착!" (endSay)
+        }
         S.x += (laneX(S.lane) - S.x) * Math.min(1, dt * 26);
         S.lean = Math.abs(laneX(S.lane) - S.x) < 2 ? S.lean * 0.7 : S.lean;
         S.inv = Math.max(0, S.inv - dt); S.pop = decay(S.pop, dt, 0.2); S.edge = decay(S.edge, dt, 0.15);
@@ -1346,6 +1350,18 @@
         fr(g, r0 - 2, 0, r1 - r0 + 5, LH, 'L'); fr(g, r0 - 1, 0, 1, LH, 'k'); fr(g, r1 + 1, 0, 1, LH, 'k');
         fr(g, r0, 0, r1 - r0 + 1, LH, 'e');
         for (let y = ((ro % 27) + 27) % 27 - 27; y < LH; y += 27) { fr(g, r0 + lw - 1, y, 2, 12, 'w'); fr(g, r0 + lw * 2 - 1, y, 2, 12, 'w'); }
+        // 도착: 길 끝의 바둑판 선과 집 — 마지막 줄이 지나가면 위에서 내려와, 끝나는 순간 스쿠터 앞에 닿는다
+        const fyG = SY - 34 - (wp.tau(seconds) * vb - S.road);
+        if (fyG > -90) {
+          const fy = L(fyG), hx = r0 - 62, hy = fy - 4; // 집은 도착 선 바로 아래 길가에 — 멈춘 스쿠터 옆이라 끝 띠(화면 가운데)에 가리지 않는다
+          for (let x = r0, i = 0; x <= r1 - 3; x += 4, i++) { fr(g, x, fy, 4, 3, i % 2 ? 'k' : 'w'); fr(g, x, fy + 3, 4, 3, i % 2 ? 'w' : 'k'); }
+          fr(g, hx, hy + 10, 44, 24, 'k'); fr(g, hx + 1, hy + 11, 42, 22, 'c'); fr(g, hx + 1, hy + 30, 42, 3, 'd');                       // 벽
+          for (let k = 0; k <= 11; k++) fr(g, hx - 4 + k * 2, hy + 10 - k, 52 - k * 4, 1, 'k');                                              // 지붕 외곽
+          for (let k = 0; k <= 9; k++) fr(g, hx - 2 + k * 2, hy + 9 - k, 48 - k * 4, 1, k < 2 ? 'R' : 'r');                                // 지붕
+          fr(g, hx + 16, hy + 19, 12, 15, 'k'); fr(g, hx + 17, hy + 20, 10, 14, 'n'); fr(g, hx + 24, hy + 27, 2, 2, 'y');                 // 문 · 손잡이
+          fr(g, hx + 31, hy + 15, 10, 9, 'k'); fr(g, hx + 32, hy + 16, 8, 7, S.home ? 'Y' : 'S'); fr(g, hx + 35, hy + 16, 1, 7, 'k');     // 창 (도착하면 불이 켜진다)
+          fr(g, hx + 4, hy + 15, 10, 9, 'k'); fr(g, hx + 5, hy + 16, 8, 7, S.home ? 'Y' : 'S'); fr(g, hx + 8, hy + 16, 1, 7, 'k');
+        }
         // 배달 완료 지점 · 차
         for (const p of pins) {
           if (p.y < -60 || p.y > H + 60 || p.t >= 1) continue;
