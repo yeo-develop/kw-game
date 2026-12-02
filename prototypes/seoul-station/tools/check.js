@@ -737,6 +737,7 @@ const LINT = () => {
     const veil = () => G(() => ({ modal: window.game.state.modal, t: (document.querySelector('#veil .win') || {}).textContent || '', opts: [...document.querySelectorAll('#veil .opt')].map(e => e.textContent) }));
     const key = async (k, n) => { await G(k => window.game.press(k), k); await step(n || 20); };
     await page.goto('file://' + path.resolve(dir, 'index.html') + '?manual=1&seed=' + seed); await step(10);
+    await click('#title-options summary');
     { // 꾸미기 (2026-11-25 "후드색 변경이 안됨" · "후드 말고도 다른 곳도"): 후드 여섯 · 머리 넷 · 바지 넷 — 누르면 켜지고, 제목의 큰 그림 속 주인공도 바로 바뀐다
       const t = await G(() => { const pic = () => (document.querySelector('#s-title .bg img') || {}).src || '', p0 = pic(), seen = [];
         for (const a of ['hood:2', 'hair:1', 'pants:3']) { const b = document.querySelector('.t-looks [data-do="look"][data-arg="' + a + '"]'); if (b) b.click(); window.game.step(3); seen.push(pic()); }

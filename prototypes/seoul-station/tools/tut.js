@@ -332,7 +332,7 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
     const st = () => page.evaluate(() => { const s = window.game.state; return { scene: window.game.scene, day: s.day, slot: s.slot, coach: s.coach, tut: s.tut, modal: s.modal, pre: s.pre, int: s.int, mt: window.game.meta.tut, first: !!document.querySelector('.mg-how') && /처음 하는 알바/.test(document.querySelector('.mg-how').textContent) }; });
     const wait = ms => page.waitForTimeout(ms);
     const load = async q => { await page.goto('file://' + path.join(dir, 'index.html') + '?' + (q || query)); await wait(450); };
-    const fresh = async () => { await page.click('[data-do="new"]'); await wait(300); if (await page.evaluate(() => window.game.scene) === 'title') { await page.click('[data-do="new"]'); await wait(300); } await advanceOpening(page); await wait(700); }; // 저장이 있으면 한 번 더 눌러야 시작
+    const fresh = async () => { await page.click('[data-do="new"]'); await wait(300); if (await page.evaluate(() => window.game.scene) === 'title') { await wait(300); await page.click('#veil [data-do="ok"]'); await wait(300); } await advanceOpening(page); await wait(700); }; // 저장이 있으면 "새 판을 시작할까요?" 확인 창에서 한 번 더
     const resume = async () => { await page.click('[data-do="continue"]'); await wait(700); };
     const quit = async () => { await page.click('#hud [data-do="quit"]'); await wait(400); };
     const clear = async () => {
@@ -353,10 +353,15 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
     await r.load();
     await r.page.locator('[data-do="new"]').press('Enter');
     await r.page.evaluate(() => window.game.step(1));
-    want((await r.st()).scene === 'title' && /하던 판을 지우고/.test(await r.page.textContent('[data-do="new"]')),
-      '새로 시작에서 Enter를 눌렀는데 새 판 확인 대신 하던 판이 열림');
-    await r.page.keyboard.press('Enter');
-    want(await r.page.textContent('#opening-title') === '서울역 벤치', '새 판을 Enter로 확정하면 프롤로그부터 열려야 함');
+    { const a = await r.st(), t = await r.page.evaluate(() => ({ win: (document.querySelector('#veil .win') || {}).textContent || '', focus: (document.activeElement && document.activeElement.dataset.do) || '' }));
+      want(a.scene === 'title' && /새 판을 시작할까요/.test(t.win) && /하던 판의 저장이 새 판으로 바뀝니다/.test(t.win) && t.focus === 'no',
+        '새로 시작에서 Enter를 눌렀는데 새 판 확인 창(초점은 "돌아가기") 대신 다른 것이 열림: ' + JSON.stringify({ a, t })); }
+    await r.wait(500); // 막 뜬 창은 잠깐 누름을 막는다
+    await r.page.keyboard.press('Enter'); await r.wait(400); // 초점이 "돌아가기"라 Enter 는 돌아간다 (하던 판은 그대로)
+    want((await r.st()).scene === 'title' && await r.page.evaluate(() => document.getElementById('veil').classList.contains('hide') && !!localStorage.getItem('seoul-station-save-v1')), '확인 창에서 Enter(돌아가기)를 눌렀는데 창이 안 닫히거나 하던 판의 저장이 없어짐');
+    await r.page.locator('[data-do="new"]').press('Enter'); await r.wait(500);
+    await r.page.locator('#veil [data-do="ok"]').press('Enter');
+    want(await r.page.textContent('#opening-title') === '서울역 벤치', '확인 창의 "새로 시작"을 Enter로 누르면 프롤로그부터 열려야 함');
     await advanceOpening(r.page, 3);
     const desktop = r.page.viewportSize();
     await r.page.setViewportSize({ width: 390, height: 760 });
@@ -413,7 +418,7 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
     await r.fresh();
     s = await r.st(); want(s.scene === 'play' && !s.coach && !s.tut, '끈 안내가 다음 판에 또 뜸: ' + JSON.stringify(s));
     await r.quit();
-    await r.page.click('[data-do="tuttoggle"]'); await r.wait(300);
+    await r.page.click('#title-options summary'); await r.page.click('[data-do="tuttoggle"]'); await r.wait(300);
     want(/켜짐/.test(await r.page.textContent('[data-do="tuttoggle"]')), '제목 화면에서 안내를 다시 켤 수 없음');
     want(/새 판/.test(await r.page.textContent('#toasts')), '안내를 다시 켤 때 "새 판부터"라고 알려 주지 않음');
     await r.fresh();
