@@ -49,7 +49,7 @@
 
   let scene = 'title', S = null; // S = 규칙의 상태 (window.game.state 가 요약해서 보여 줌)
   let persistOpening = true;
-  const ui = { jobScroll: 0, jobCount: 0, coin: 'coin', tab: 'road', sview: 'market', sel: 'daejang', qty: 1, bamt: 0, lev: 2, share: 0.25, from: null, askNew: false, modal: null, queue: [], guard: 0, mute: false, newsUnread: false, flash: {}, cash: 0, worth: 0, flyN: 0, name: '', ending: false, notice: '', noticeT: 0, newAch: [], tut: false, coach: '', coachDirty: false, toastQ: [], toastCap: 2 };
+  const ui = { jobScroll: 0, jobCount: 0, coin: 'coin', tab: 'road', sview: 'market', sel: 'daejang', qty: 1, bamt: 0, lev: 2, share: 0.25, from: null, modal: null, queue: [], guard: 0, mute: false, newsUnread: false, flash: {}, cash: 0, worth: 0, flyN: 0, name: '', ending: false, notice: '', noticeT: 0, newAch: [], tut: false, coach: '', coachDirty: false, toastQ: [], toastCap: 2 };
   const choosingGift = () => ui.modal?.type === 'intro' && S.opening.step === GIFT_STEP;
   const infoPopup = createInfoPopup($('info-popup'), () => scene === 'play' && !ui.modal);
 
@@ -160,7 +160,7 @@
     const m = ui.modal, perk = m?.type === 'perk';
     const outsideStage = perk || (compactScreen.matches && m && (compactLayout() || ['intro', 'mg', 'night'].includes(m.type) || veil.classList.contains('first-quest-veil')));
     $('s-play').inert = !!(m && (outsideStage || ['intro', 'mg', 'night'].includes(m.type) || veil.classList.contains('first-quest-veil')));
-    $('s-title').inert = scene === 'title' && !!outsideStage;
+    $('s-title').inert = scene === 'title' && (outsideStage || m?.kind === 'newGame');
     stage.inert = perk;
     const parent = outsideStage ? document.body : stage;
     if (veil.parentNode === parent) return;
@@ -295,6 +295,12 @@
     if (infoPopup.handleKey(e)) return;
     const activate = e.code === 'Enter' || e.code === 'Space';
     const button = e.target instanceof Element && e.target.closest('button');
+    const titleControl = scene === 'title' && (e.target instanceof Element && e.target.matches('#title-options > summary') ||
+      ui.modal?.kind === 'newGame' && button && veil.contains(button));
+    if (activate && titleControl) {
+      if (e.repeat) e.preventDefault();
+      return;
+    }
     if (choosingGift()) {
       if (e.code === 'Space') { e.preventDefault(); return; }
       if (e.code === 'Enter' && button?.matches('.dcard.on')) {
@@ -436,6 +442,10 @@
   }
   function saveNow() { if (MANUAL) return; try { localStorage.setItem(SAVE, R.save(S)); } catch (e) { /* 무시 */ } }
   function clearSave() { if (MANUAL) return; try { localStorage.removeItem(SAVE); } catch (e) { /* 무시 */ } }
+  function startTitleGame(seed) {
+    sfx.up(); newGame(seed);
+    saveNow(); // 실제로 새 판을 시작하는 순간 저장을 바꾼다.
+  }
   function rememberNotice(m) { S.unseen = (S.unseen || []).filter(x => x.type !== m.type).concat([m]); }
   const firstQuestDone = m => m.done.find(q => q.id === 'first_job');
 
@@ -458,31 +468,45 @@
     }
     if (what === 'achs' || what === 'help') { if (!m) { sfx.click(); openModal({ type: what }); } return; }
     if (scene === 'title') {
+      if (m?.kind === 'newGame') {
+        if (what === 'ok') startTitleGame(m.seed);
+        else if (what === 'no') {
+          ui.modal = null; hold(12); sfx.click(); renderVeil();
+          $('s-title').querySelector('[data-do="' + m.action + '"]').focus({ preventScroll: true });
+        }
+        return;
+      }
       if (what === 'new' || what === 'daily') {
-        const i = $('name'), c = $('code'), code = c ? c.value.trim() : '';
-        ui.name = i ? i.value : '';
+        const codeInput = $('code'), code = codeInput.value.trim();
+        ui.name = $('name').value;
         let seed = 0;
         if (what === 'daily') { const d = new Date(); seed = R.dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()); } // 오늘의 판: 날짜가 씨앗 (게임 진행에는 시계를 쓰지 않음)
-        else if (code) { seed = R.seedOf(code); if (!seed) { deny('판 코드는 SS-0A1B 같은 모양입니다'); return; } }
-        if (hasSave() && ui.askNew !== what) {
-          ui.askNew = what; sfx.deny(); renderTitle();
-          $('code').value = code;
-          $('s-title').querySelector('[data-do="' + what + '"]').focus({ preventScroll: true });
-          return;
+        else if (code) {
+          seed = R.seedOf(code);
+          if (!seed) {
+            $('title-options').open = true; codeInput.focus();
+            deny('판 코드는 SS-0A1B 같은 모양입니다'); return;
+          }
         }
-        ui.askNew = false; sfx.up(); newGame(seed);
-        saveNow(); // 새 판을 고른 순간 하던 판의 저장을 덮는다 ("보는 중"인 안내가 예전 판에 붙지 않게). ?scene=play 로 바로 여는 점검 길은 저장을 건드리지 않는다
+        if (hasSave()) {
+          sfx.deny(); openModal({ type: 'confirm', kind: 'newGame', action: what, seed });
+          veil.querySelector('[data-do="no"]').focus({ preventScroll: true });
+        } else startTitleGame(seed);
       } else if (what === 'continue') { const s = hasSave(); if (s) { S = s; persistOpening = true; ui.tut = GUIDE && meta.tut === 1; sfx.click(); begin(); } }
       else if (what === 'look') { meta.look = clamp(Number(arg) || 0, 0, 3); saveMeta(); sfx.click(); renderTitleLook(); }
       else if (what === 'tuttoggle') {
+        const control = $('title-guide');
+        if (!control) return;
         if (meta.tut === 2) { guideOn(); toast(I('info') + '<span>새 판을 시작하면 첫날을 따라가며 알려 줍니다</span>', 'tip', 260); }
         else { guideOff(); toast(I('info') + '<span>첫 판 안내를 껐습니다</span>', 'tip', 200); }
-        sfx.click(); renderTitle();
+        sfx.click();
+        control.setAttribute('aria-pressed', meta.tut !== 2);
+        control.querySelector('b').textContent = meta.tut === 2 ? '꺼짐' : '켜짐';
       }
       return;
     }
     if (scene === 'results') {
-      if (what === 'again') { sfx.click(); ui.askNew = false; renderTitle(); show('title'); }
+      if (what === 'again') { sfx.click(); renderTitle(); show('title'); }
       else if (what === 'copy') copyCard('end');
       return;
     }
@@ -528,7 +552,7 @@
     if (what === 'coachok') { if (c && c.ok) { if (c.id === 'goal') { ui.tut = false; meta.tut = 2; } else meta.seen[c.id] = 1; saveMeta(); sfx.click(); hold(12); render(); } return; }
     if (what === 'questgo') { followQuest(c); return; }
     if (c && what !== 'quit' && (c.ok || (c.only && !c.only(what, arg)))) { nudge(); return; } // 안내가 한 곳을 짚는 동안은 그것만 받는다
-    if (what === 'quit') { saveNow(); sfx.click(); ui.askNew = false; renderTitle(); show('title'); return; }
+    if (what === 'quit') { saveNow(); sfx.click(); renderTitle(); show('title'); return; }
     if (what === 'why') { deny(arg); return; }
     if (what === 'tip') { sfx.click(); toast(I('info') + '<span>' + esc(arg) + '</span>', 'tip', 260); return; } // 아이콘을 누르면 뜻이 뜬다 (마우스를 못 올리는 화면에서도)
     if (what === 'roadmap') { sfx.click(); openModal({ type: 'roadmap' }); return; }
@@ -718,7 +742,13 @@
     }
     if (code === 'KeyM') { setMute(!ui.mute); return; }
     if (m && (m.type === 'achs' || m.type === 'help')) { if (ui.guard === 0 && (code === 'Space' || code === 'Enter' || code === 'Escape')) run('ok'); return; }
-    if (scene === 'title') { if (code === 'Enter') run(hasSave() ? 'continue' : 'new'); return; }
+    if (scene === 'title') {
+      if (ui.guard > 0) return;
+      if (m?.kind === 'newGame') {
+        if (code === 'Escape') run('no');
+      } else if (code === 'Enter') run(hasSave() ? 'continue' : 'new');
+      return;
+    }
     if (scene === 'results') { if (ui.guard === 0 && (code === 'Enter' || code === 'KeyR')) run('again'); return; }
     if (scene !== 'play') return;
     const d = /^Digit([1-9])$/.exec(code) || /^Numpad([1-9])$/.exec(code);
@@ -2535,7 +2565,12 @@
     else if (m.type === 'liq') {
       v.innerHTML = '<div class="win pop corner bad"><h2>' + I('skull', '', 's') + '청산</h2><h3>증거금 ' + won(m.e.lost) + '이 사라졌습니다</h3><p>' + m.e.lev + '배 ' + (m.e.dir > 0 ? '롱' : '숏') + '이 반대로 갔습니다.' + (m.e.saved ? ' 강심장으로 ' + won(m.e.saved) + '은 건졌습니다.' : '') + ' 배율을 낮추거나, 확실할 때만 크게 거세요.</p>' + okBtn() + '</div>';
     } else if (m.type === 'confirm') {
-      if (m.kind === 'move') {
+      if (m.kind === 'newGame') {
+        v.innerHTML = '<section class="win pop corner" role="dialog" aria-modal="true" aria-labelledby="title-confirm-heading">' +
+          '<h2 id="title-confirm-heading">' + I('warn', '', 's') + '새 판을 시작할까요?</h2><p>하던 판의 저장이 새 판으로 바뀝니다.</p>' +
+          '<div class="foot"><button class="btn" data-do="no">돌아가기</button><button class="btn warm" data-do="ok">' +
+          (m.action === 'daily' ? '오늘의 판 시작' : '새로 시작') + '</button></div></section>';
+      } else if (m.kind === 'move') {
         const h = R.HOMES[m.to], wk = R.weekCost(S, m.to), after = S.cash - m.info.pay, tonight = S.day % 7 === 0 ? Math.round(wk / 7 / 1000) * 1000 : 0;
         const row = (ic, html, c) => '<div' + (c ? ' class="' + c + '"' : '') + '>' + I(ic) + '<span>' + html + '</span></div>';
         v.innerHTML = '<div class="win pop corner"><h2>' + I('door', '', 's') + '입주 확인</h2><h3>' + h.name + '에 입주할까요?</h3><div class="crows">' +
@@ -2683,7 +2718,7 @@
     const c = (ic, t) => '<span>' + I(ic, '', 's') + t + '</span>';
     const dots = (n, t) => '<span><span class="rel">' + [1, 2, 3].map(k => '<i class="' + (n >= k ? 'on' : '') + '"></i>').join('') + '</span>' + t + '</span>';
     const sec = (ic, name, chips, note) => '<div class="hz"><b>' + I(ic, '', 's') + name + '</b><div>' + chips.join('') + (note ? '<em>' + note + '</em>' : '') + '</div></div>';
-    return '<div class="win book help corner"><h2>' + I('help', '', 's') + '도움말</h2><h3>아이콘 읽는 법</h3><div class="hzs">' +
+    return '<div class="win book help corner"><h2>' + I('help', '', 's') + '도움말</h2><p>마우스 또는 키보드로 조작합니다. <b>1~6</b> 고르기 · <b>Space</b> 넘기기 · <b>M</b> 소리</p><h3>아이콘 읽는 법</h3><div class="hzs">' +
       sec('calendar', '위쪽 띠', [c('calendar', '며칠째 (이번 주 일곱 칸)'), c('bill', '일요일 칸: 정산 날과 나갈 돈'), c('sun', '오전'), c('noon', '오후'), c('moon', '저녁'), c('fire', '콤보'), c('cash', '현금'), c('wallet', '순자산'), c('key', '다음 목표 (되면 버튼)'), c('trophy', '업적'), c('home', '제목으로 (저장됨)')], '기한은 없습니다. 내 집을 사면 1막 끝, 호텔에서 한국 최고 부자를 선언하면 엔딩') +
       sec('door', '나', [c('door', '사는 곳 · 계약(월세 · 전세 · 매매)'), c('star', '레벨과 경험치'), c('hp', '체력 · 컨디션'), c('rocket', '사업 · 키우기 (내 집부터)'), c('bill', '빚 (주담대 + 마이너스 통장)'), c('plus', '고른 특성')], '체력: 집이 좋을수록 밤에 많이 돌아옵니다 (서울역 ' + tune.sleep_station + ' → 호텔 ' + tune.sleep_hotel + '). 체력이 넉넉하면 "쌩쌩"(일당 +' + Math.round(tune.cond_good_pay * 100) + '%), 바닥이면 "지침"(−' + Math.round(tune.cond_tired_cut * 100) + '%). 모자란 채 일하면(무리) 끝나고 쓰러질 수 있습니다 — 응급실비 · 남은 칸 · 다음 날 오전을 잃습니다') +
       sec('quest', '상태창', [c('quest', '지금 할 퀘스트'), c('gift', '끝내면 받는 것'), c('door', '옮기기 · 사기 · 차리기 버튼'), c('bill', '정산 알림 (전날 · 당일)'), c('star', '고른 꿈과 본 장면')], '정산(고정비 · 원리금 · 이자)은 일요일 밤에 현금에서 나갑니다. 모자라면 마이너스 통장에서 자동으로 빌려 내고, 그래도 안 되면 연체 — 신용점수가 깎이고, 두 번 연속이면 한 단계 내려갑니다') +
@@ -2700,7 +2735,6 @@
   function renderTitleLook() {
     const title = $('s-title'), look = meta.look || 0;
     title.querySelector('.bg').innerHTML = art('title', look);
-    title.querySelector('.t-hero').innerHTML = art('hero', '', look);
     for (const b of title.querySelectorAll('.look')) {
       const selected = Number(b.dataset.arg) === look;
       b.classList.toggle('on', selected);
@@ -2709,16 +2743,18 @@
   }
   function renderTitle() {
     const s = hasSave(), total = R.achList().length;
-    $('s-title').innerHTML = '<div class="bg"></div><div class="t-box"><div class="tag">무일푼에서 한국 최고 부자까지</div><h1>서울역<br>상태창</h1>' +
-      '<div class="lead">서울역 벤치에서 눈을 떴더니 나에게만 보이는 상태창이 떴다. 꿈 하나를 품고 알바로 버티고, 방을 구하고, 내 집을 사고, 사업과 건물을 키워 한국 최고 부자가 되어라.</div>' +
-      '<div class="t-form"><label for="name">이름</label><input id="name" maxlength="8" placeholder="나" value="' + esc(ui.name) + '" autocomplete="off"><label for="code" title="같은 코드면 같은 시세의 판이 시작됩니다">' + I('dice', '', 's') + '판 코드</label><input id="code" maxlength="7" placeholder="비우면 새 판" autocomplete="off"></div>' +
-      '<div class="t-looks" role="group" aria-label="후드 색" title="후드 색 — 꾸미기만 (효과 없음). 옷은 판 안의 가게에서 삽니다"><label>후드 색</label>' + ['파랑', '빨강', '초록', '회색'].map((color, n) => '<button class="look" data-do="look" data-arg="' + n + '" aria-label="' + color + '" title="' + color + '">' + art('hero', '', n) + '</button>').join('') + '<span class="t-hero" aria-hidden="true"></span></div>' +
-      '<div class="t-hint">판 코드: 같은 코드면 같은 시세의 판 (결과 카드에 적힘) · 오늘의 판: 오늘은 누구나 같은 판</div>' +
-      '<div class="t-btns">' + (s ? '<button class="btn main" data-do="continue">이어하기 (' + s.day + '일째) <span class="key">Enter</span></button>' : '') +
-      '<button class="btn' + (s ? (ui.askNew === 'new' ? ' warm' : '') : ' main') + '" data-do="new">' + (ui.askNew === 'new' ? '하던 판을 지우고 새로 시작' : '새로 시작') + (s ? '' : ' <span class="key">Enter</span>') + '</button>' +
-      '<button class="btn' + (ui.askNew === 'daily' ? ' warm' : '') + '" data-do="daily" title="오늘 날짜로 정해지는 판 — 누구나 같은 시세">' + I('calendar') + (ui.askNew === 'daily' ? '하던 판을 지우고 오늘의 판' : '오늘의 판') + '</button></div>' +
-      '<div class="rec"><button class="chip go" data-do="help">' + I('help', '', 's') + '도움말</button>' + (GUIDE ? '<button class="chip go" data-do="tuttoggle" title="' + (meta.tut === 2 ? '끝냈거나 끈 안내입니다 — 누르면 다음 새 판에서 다시 봅니다' : '새 판을 시작하면 첫날을 따라가며 알려 줍니다 (하던 판에는 뜨지 않음) — 누르면 끕니다') + '">' + I('info', '', 's') + '첫 판 안내 ' + (meta.tut === 2 ? '꺼짐' : '켜짐') + '</button>' : '') + '<button class="chip go" data-do="achs">' + I('trophy', '', 's') + '업적 ' + achCount() + ' / ' + total + '</button>' + recChips() + '</div>' +
-      '<div class="t-keys"><b>마우스</b>만으로 전부 됩니다. 키보드: <b>1~6</b> 고르기 · <b>Space</b> 넘기기 · <b>M</b> 소리</div></div>';
+    $('s-title').innerHTML = '<div class="bg"></div><div class="t-box"><div class="tag">무일푼에서 한국 최고 부자까지</div><h1>서울역 <br>상태창</h1>' +
+      '<p class="lead">서울역 벤치에서 눈을 떴다. 첫 알바로 먹고살 돈부터 벌자.</p>' +
+      '<button class="btn main t-start" data-do="' + (s ? 'continue' : 'new') + '">' + (s ? '이어하기 (' + s.day + '일째)' : '새로 시작') + '<span class="key">Enter</span></button>' +
+      '<div class="t-actions">' + (s ? '<button class="t-action" data-do="new">새로 시작</button>' : '') +
+      '<button class="t-action" data-do="daily" title="오늘 날짜로 정해지는 판 — 누구나 같은 시세">' + I('calendar', '', 's') + '오늘의 판</button></div>' +
+      '<details id="title-options" class="t-options"><summary>판 설정</summary>' +
+      '<div class="t-form"><label for="name">이름</label><input id="name" maxlength="8" placeholder="나" value="' + esc(ui.name) + '" autocomplete="off"></div>' +
+      '<div class="t-looks" role="group" aria-label="후드 색" title="후드 색 — 꾸미기만 (효과 없음)"><span>후드 색</span>' + ['파랑', '빨강', '초록', '회색'].map((color, n) => '<button class="look" data-do="look" data-arg="' + n + '" aria-label="' + color + '" title="' + color + '">' + art('hero', '', n) + '</button>').join('') + '</div>' +
+      '<div class="t-form"><label for="code">' + I('dice', '', 's') + '판 코드</label><input id="code" maxlength="7" placeholder="예: SS-0A1B" aria-describedby="title-code-hint" autocomplete="off"></div>' +
+      '<div class="t-hint" id="title-code-hint">같은 코드로 같은 시세를 만나요.</div>' +
+      (GUIDE ? '<button class="chip go" id="title-guide" data-do="tuttoggle" aria-pressed="' + (meta.tut !== 2) + '" title="새 판에서 첫날을 따라가며 알려 줍니다">' + I('info', '', 's') + '첫 판 안내 <b>' + (meta.tut === 2 ? '꺼짐' : '켜짐') + '</b></button>' : '') + '</details>' +
+      '<div class="rec"><button class="chip go" data-do="help">' + I('help', '', 's') + '도움말</button><button class="chip go" data-do="achs">' + I('trophy', '', 's') + '업적 ' + achCount() + ' / ' + total + '</button>' + (meta.runs ? recChips() : '') + '</div></div>';
     renderTitleLook();
   }
   function renderResults() {

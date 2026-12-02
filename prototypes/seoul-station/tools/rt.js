@@ -48,7 +48,7 @@ fs.mkdirSync(out, { recursive: true });
     if (await page.evaluate(() => window.game.state.pre || !window.game.mg)) errs.push('"시작"을 눌러도 시작되지 않음');
   };
   const mgButtons = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-mg]')).map(b => b.dataset.mg + ':' + b.textContent.trim()));
-  await wait(500); await page.fill('#name', '동여'); await shot('rt01_title');
+  await wait(500); await page.click('#title-options summary'); await page.fill('#name', '동여'); await shot('rt01_title');
   await page.click('text=새로 시작'); await advanceOpening(page, 1); await wait(300); await shot('rt02_intro'); await note('새로 시작');
   await advanceOpening(page); await wait(600); await note('시작 확인');
   await shot('rt03_first_screen'); await coach('job', '첫 화면');
@@ -227,15 +227,18 @@ fs.mkdirSync(out, { recursive: true });
   if (await page.evaluate(() => !!window.game.state.raw.lev)) errs.push('정리하기 두 번에 새 포지션이 열림');
   await clear();
   await shot('rt14c_coin_closed'); await note('코인 정리 두 번 누름');
-  // 판 코드: 제목 화면에서 코드를 넣으면 그 판이 시작되고(저장이 있으면 한 번 더 눌러야 함), 결과 화면에서 카드를 복사할 수 있다
+  // 판 코드: 제목 화면에서 코드를 넣으면 그 판이 시작되고(저장이 있으면 확인 창에서 골라야 함), 결과 화면에서 카드를 복사할 수 있다
   await page.click('#hud [data-do="quit"]'); await wait(500);
+  await page.click('#title-options summary');
   await page.fill('#code', 'ss-00a5'); await page.click('[data-do="new"]'); await wait(400);
-  if (await page.evaluate(() => window.game.scene) !== 'title') errs.push('저장이 있는데 확인 없이 새 판이 시작됨');
-  await page.click('[data-do="daily"]'); await wait(400); // 다른 버튼으로 넘어가면 그 버튼도 한 번 더 물어야 함
-  if (await page.evaluate(() => window.game.scene) !== 'title') errs.push('"새로 시작"의 확인이 "오늘의 판"으로 새어 나감');
-  await shot('rt14d_title_ask'); await page.fill('#code', 'ss-00a5'); await page.click('[data-do="new"]'); await wait(400);
-  if (await page.evaluate(() => window.game.scene) !== 'title') errs.push('확인 없이 새 판이 시작됨 (오늘의 판 → 새로 시작)');
-  await page.fill('#code', 'ss-00a5'); await page.click('[data-do="new"]'); await wait(700);
+  if (await page.evaluate(() => window.game.scene) !== 'title' || (await st()).modal !== 'confirm') errs.push('새로 시작 확인이 나오지 않음');
+  await page.click('#veil [data-do="no"]'); await wait(350);
+  if (await page.inputValue('#code') !== 'ss-00a5') errs.push('확인을 취소하면 입력한 판 코드가 지워짐');
+  await page.click('[data-do="daily"]'); await wait(400);
+  if (await page.textContent('#veil [data-do="ok"]') !== '오늘의 판 시작') errs.push('오늘의 판 확인 버튼이 다름');
+  await page.click('#veil [data-do="no"]'); await wait(350);
+  await page.click('[data-do="new"]'); await wait(400); await shot('rt14d_title_ask');
+  await page.click('#veil [data-do="ok"]'); await wait(700);
   const seed = await page.evaluate(() => window.game.state.raw && window.game.state.raw.seed);
   if (await page.evaluate(() => window.game.state.tut)) errs.push('안내를 끝냈는데 다음 판에 또 뜸');
   if (seed !== parseInt('00A5', 36)) errs.push('판 코드로 시작한 씨앗이 다름: ' + seed); log.push('판 코드 SS-00A5 → 씨앗 ' + seed);

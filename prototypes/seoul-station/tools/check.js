@@ -671,6 +671,7 @@ const LINT = () => {
     const veil = () => G(() => ({ modal: window.game.state.modal, t: (document.querySelector('#veil .win') || {}).textContent || '', opts: [...document.querySelectorAll('#veil .opt')].map(e => e.textContent) }));
     const key = async (k, n) => { await G(k => window.game.press(k), k); await step(n || 20); };
     await page.goto('file://' + path.resolve(dir, 'index.html') + '?manual=1&seed=' + seed); await step(10);
+    await click('#title-options summary');
     { const t = await G(() => { const ls = [...document.querySelectorAll('.t-looks .look')]; if (ls[2]) ls[2].click(); window.game.step(3); return { n: ls.length, on: [...document.querySelectorAll('.t-looks .look')].findIndex(e => e.classList.contains('on')), look: window.game.meta.look }; });
       if (t.n !== 4 || t.on !== 2 || t.look !== 2) forced.push('제목 화면의 후드 색 넷 중 셋째를 눌렀는데 켜지지 않음: ' + JSON.stringify(t));
       await shot('80_title_look'); }

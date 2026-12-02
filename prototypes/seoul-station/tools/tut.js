@@ -411,7 +411,7 @@ const BOX = () => { // 안내의 자리: 말풍선 · 고리 · 밝힌 곳 (1280
     await r.fresh();
     s = await r.st(); want(s.scene === 'play' && !s.coach && !s.tut, '끈 안내가 다음 판에 또 뜸: ' + JSON.stringify(s));
     await r.quit();
-    await r.page.click('[data-do="tuttoggle"]'); await r.wait(300);
+    await r.page.click('#title-options summary'); await r.page.click('[data-do="tuttoggle"]'); await r.wait(300);
     want(/켜짐/.test(await r.page.textContent('[data-do="tuttoggle"]')), '제목 화면에서 안내를 다시 켤 수 없음');
     want(/새 판/.test(await r.page.textContent('#toasts')), '안내를 다시 켤 때 "새 판부터"라고 알려 주지 않음');
     await r.fresh();
