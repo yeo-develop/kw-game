@@ -19,6 +19,13 @@ const LINT = () => {
     const r = document.createRange(); r.selectNodeContents(n);
     const rs = [...r.getClientRects()].filter(b => b.width > 0.5 && b.height > 0.5); if (!rs.length) continue;
     const b = { x0: Math.min(...rs.map(q => q.left)), y0: Math.min(...rs.map(q => q.top)), x1: Math.max(...rs.map(q => q.right)), y1: Math.max(...rs.map(q => q.bottom)) };
+    const rail = el.closest('#job-rail');
+    if (rail) { // 스크롤로 가린 가로 부분은 빼되, 카드 안에 글이 들어가는지는 모든 알바에서 확인한다.
+      const card = el.closest('.card').getBoundingClientRect(), clip = rail.getBoundingClientRect();
+      if (b.x0 < card.left - 2 || b.x1 > card.right + 2 || b.y0 < card.top - 2 || b.y1 > card.bottom + 2) bad.push('알바 카드 밖: ' + t.slice(0, 24));
+      b.x0 = Math.max(b.x0, clip.left); b.x1 = Math.min(b.x1, clip.right);
+      if (b.x1 - b.x0 < 0.5) continue;
+    }
     const top = document.elementFromPoint((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
     if (!top || !(top === el || el.contains(top) || top.contains(el))) { // 다른 것 밑에 깔린 글자
       // 창 · 안내 · 알림처럼 위에 덮는 것에 가려진 글자는 보지 않는다. 그러나 같은 구역(같은 창) 안의 다른 것 밑에 깔린 글자는 아래의 겹침 검사에 넣는다
@@ -38,14 +45,16 @@ const LINT = () => {
       const pr = p.getBoundingClientRect();
       if (b.x1 > pr.right + 2 || b.y1 > pr.bottom + 2 || b.x0 < pr.left - 2 || b.y0 < pr.top - 2) { if (!(ps.textOverflow === 'ellipsis' || ps.webkitLineClamp !== 'none')) bad.push('잘림(' + (p.id || p.className) + '): ' + t.slice(0, 24)); break; }
     }
-    const box = el.closest('.arow,.opt,.sbtn,#hud,#me,#quest,#today,#board,.win,.e-box,.t-box'); // 종목 줄 · 고를 것 · 종목 단추 안에서 넘친 글도
+    const box = el.closest('.arow,.opt,.sbtn,#season-details,#hud,#me,#quest,#today,#board,.win,.e-box,.t-box'); // 종목 줄 · 고를 것 · 종목 단추 안에서 넘친 글도
     if (box) { const br = box.getBoundingClientRect(); if (o.x1 > br.right + 1 || o.y1 > br.bottom + 1 || o.x0 < br.left - 1 || o.y0 < br.top - 1) bad.push('칸 밖(' + (box.id || box.className) + '): ' + t.slice(0, 24)); }
     // 겹침은 보이는 부분끼리 잰다 (위에서 구한 v): 가려진 줄은 overflow 로 안 보인다 (넘침 자체는 위의 잘림 검사가 본다)
     if (v.x1 - v.x0 < 0.5 || v.y1 - v.y0 < 0.5) continue;
     leaves.push({ el, b: v, t });
   }
+  const POP = '#journal-panel,#season-details';
   for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) {
     const A = leaves[i], B = leaves[j]; if (A.el === B.el || A.el.contains(B.el) || B.el.contains(A.el)) continue;
+    if (!!A.el.closest(POP) !== !!B.el.closest(POP)) continue; // 위에 뜨는 것(일지 · 계절 설명)은 아래의 글을 덮어도 된다
     const ix = Math.min(A.b.x1, B.b.x1) - Math.max(A.b.x0, B.b.x0), iy = Math.min(A.b.y1, B.b.y1) - Math.max(A.b.y0, B.b.y0);
     if (ix <= 0 || iy <= 0) continue;
     const small = Math.min((A.b.x1 - A.b.x0) * (A.b.y1 - A.b.y0), (B.b.x1 - B.b.x0) * (B.b.y1 - B.b.y0));
@@ -61,7 +70,11 @@ const LINT = () => {
   for (const w of root.querySelectorAll('#veil .win')) { const q = w.getBoundingClientRect(); if (q.height && (q.top < sr.top - 1 || q.bottom > sr.bottom + 1)) bad.push('창이 화면 밖: ' + ((w.querySelector('h2') || {}).textContent || w.className).slice(0, 16)); }
   // 버튼이 화면 밖이거나 서로 겹치는지
   const btns = [...root.querySelectorAll('button,[data-do]')].filter(e => !e.closest('.hide') && e.offsetParent !== null);
-  for (const e of btns) { const r = e.getBoundingClientRect(); if (r.right > sr.right + 1 || r.bottom > sr.bottom + 1 || r.left < sr.left - 1 || r.top < sr.top - 1) bad.push('버튼 화면 밖: ' + (e.textContent || '').trim().slice(0, 16)); }
+  for (const e of btns) {
+    const r = e.getBoundingClientRect(), clip = e.closest('#job-rail')?.getBoundingClientRect();
+    if ((clip ? Math.min(r.right, clip.right) : r.right) > sr.right + 1 || r.bottom > sr.bottom + 1 ||
+        (clip ? Math.max(r.left, clip.left) : r.left) < sr.left - 1 || r.top < sr.top - 1) bad.push('버튼 화면 밖: ' + (e.textContent || '').trim().slice(0, 16));
+  }
   return [...new Set(bad)];
 };
 (async () => {
@@ -159,8 +172,14 @@ const LINT = () => {
     // 창이 없을 때: 화면 점검 한 번씩
     if (s.day === 1 && s.slot === 0) { await shot('04_play_day1'); await hudCheck('1일째'); }
     if (s.tier === 1) await shot('05_sauna');
-    if (s.tier >= 1 && !seen.has('05b_shop') && s.cash >= 30000) { // 가게: 한 번 사 먹는다 (퀘스트 "든든하게 먹어라")
-      await click('#board .tabs [data-arg="shop"]'); await step(10); await shot('05b_shop');
+    if (s.tier >= 1 && !seen.has('05b_shop') && s.cash >= 30000) { // 가게: 한 번 사 먹는다 — 퀘스트 "든든하게 먹어라"가 떠 있으면 빠른 이동 화살표로, 아니면(주식을 안 사는 봇은 그 퀘스트를 못 만난다) 탭으로
+      if (s.quest === await QI('meal')) {
+        const mealState = () => G(() => { const { cash, hp, slot, raw } = window.game.state; return [cash, hp, slot, raw.stats.meals]; });
+        const before = await mealState();
+        await click('#quest-route'); await step(10);
+        await click('#quest-route'); await step(10); await shot('05b_shop');
+        if (String(before) !== String(await mealState()) || !(await G(() => document.querySelector('#quest .q-prog > #quest-route[aria-current="location"]') && document.activeElement.matches('#board .food')))) forcedMain.push('가게로 반복 이동한 뒤 상태가 바뀌었거나 먹기 위치를 짚지 않음');
+      } else { await click('#board .tabs [data-arg="shop"]'); await step(10); await shot('05b_shop'); }
       await click('#board [data-do="eat"]'); await step(20); await shot('05c_shop_ate');
       if (!(await G(() => window.game.state.raw.stats.meals === 1 && !document.querySelector('#board [data-do="eat"]')))) forcedMain.push('가게에서 사 먹었는데 먹은 것으로 안 남거나 오늘 또 먹을 수 있음');
       await G(() => window.game.run('tab', 'road')); await step(5); continue; }
@@ -169,8 +188,8 @@ const LINT = () => {
     const mv = await G(() => { const R = window.Rules, S = window.game.state.raw, t = S.tier + 1; if (t >= R.OWN) return 0; /* 찜질방 · 고시원 · 원룸 · 전세까지는 옮긴다 (아파트부터는 산다) */ const i = R.moveInfo(S, t); if (i.ok) return t; const hv = R.holdings(S).total.value; return t >= 2 && hv > 0 && i.have + hv * 0.98 >= i.need + 100000 ? -t : 0; });
     if (mv < 0 && style !== 'stay') { await G(() => { const g = window.game, S = g.state.raw; for (const a of ['daejang', 'buldak', 'hantang']) if (S.hold[a].units > 0) { g.run('tab', 'stock'); g.run('sel', a); g.run('sell', '1'); } if (S.lev) { g.run('tab', 'coin'); g.run('close'); } /* 든 것이 코인 포지션뿐일 수도 있다 (도박형) */ }); await step(10); log.push(s.day + '일째: 보증금을 마련하려고 주식을 팔았다 (' + (-mv) + '단계로)'); continue; }
     if (mv > 0 && style !== 'stay' && (mv < 2 || s.cash >= 5 * M)) {
-      const inQuest = await G(t => !!document.querySelector('#quest [data-do="move"][data-arg="' + t + '"]'), mv);
-      if (inQuest) await click('#quest [data-do="move"]');
+      const inQuest = await G(t => document.getElementById('quest-route')?.getAttribute('aria-label').endsWith(window.Rules.HOMES[t].name + ' 입주'), mv);
+      if (inQuest) { await click('#quest-route'); if (mv === 1) await click('#board [data-do="move"]'); }
       else if (mv === 1) await click('#board [data-do="move"]');
       else { await G(() => window.game.run('roadmap')); await step(20); await shot('07_roadmap_move' + mv); await click('#veil [data-do="move"]'); }
       await step(20);
@@ -226,6 +245,7 @@ const LINT = () => {
     if (s.slot >= 3) {
       // 고정비 날이면 현금 마련
       await G(M => { const R = window.Rules, S = window.game.state.raw, g = window.game, b = R.bill(S); if (b && b.inDays === 0 && S.cash < b.amt + 3 * M) { for (const a of ['daejang', 'buldak', 'hantang']) if (S.hold[a].units > 0) { g.run('tab', 'stock'); g.run('sel', a); g.run('sell', '1'); } if (S.cash < b.amt + 3 * M && S.lev) { g.run('tab', 'coin'); g.run('close'); } } }, M);
+      await step(1); // 코인을 정리한 직후에는 누름이 잠깐 막힌다(0.4초) — 그동안 누른 "하루 마치기"는 씹힌다
       if ((await st()).modal) continue;
       await shot('11_day_done');
       await click('[data-do="endday"]'); await step(20);
@@ -237,9 +257,8 @@ const LINT = () => {
       continue;
     }
     // 칸 행동: 공부형은 자산이 크면 저녁에 공부, 아니면 가장 돈 되는 알바, 안 되면 쉬기
-    const pick = await G(({ style, M }) => { const R = window.Rules, S = window.game.state.raw; const acts = R.acts(S); if (style === 'study' && S.slot === 2 && R.worth(S) > 500 * M && acts.find(a => a.kind === 'study' && a.ok)) return ['study', '']; const shown = id => !!document.querySelector('#today [data-do="skip"][data-arg="' + id + '"]'); /* 전세부터는 일이 넷을 넘어 넘겨 본다 — 지금 보이는 카드 가운데서 고른다 */ const j = acts.filter(a => a.kind === 'job' && a.ok && shown(a.id)).sort((a, b) => b.pay - a.pay)[0]; if (!j && acts.some(a => a.kind === 'job' && a.ok)) return ['page', document.querySelector('#today [data-do="jpage"][data-arg="-1"]:not(:disabled)') ? '-1' : '1']; /* 할 수 있는 일이 다른 쪽에 있다: 넘겨서 본다 (쉬기가 잠긴 특성 '일중독'이면 쉬기로는 못 넘어간다) */ return j ? [(S.day <= 2 || S.day % 5 === 0) ? 'job' : 'skip', j.id] : ['rest', '']; }, { style, M });
+    const pick = await G(({ style, M }) => { const R = window.Rules, S = window.game.state.raw; const acts = R.acts(S); if (style === 'study' && S.slot === 2 && R.worth(S) > 500 * M && acts.find(a => a.kind === 'study' && a.ok)) return ['study', '']; const j = acts.filter(a => a.kind === 'job' && a.ok).sort((a, b) => b.pay - a.pay)[0]; /* 알바는 가로 줄에 다 있다 (가려진 카드는 누를 때 줄이 밀려 보인다) */ return j ? [(S.day <= 2 || S.day % 5 === 0) ? 'job' : 'skip', j.id] : ['rest', '']; }, { style, M });
     if (process.env.DBG) console.log('pick', JSON.stringify(pick), JSON.stringify(await st()), await G(() => document.getElementById('veil').className + '|' + document.getElementById('veil').innerHTML.slice(0, 120)));
-    if (pick[0] === 'page') { await G(d => window.game.run('jpage', d), pick[1]); await step(5); continue; }
     if (pick[0] === 'job') await click('[data-do="job"][data-arg="' + pick[1] + '"]', { position: { x: 20, y: 60 }, timeout: 3000 });
     else if (pick[0] === 'skip') await click('[data-do="skip"][data-arg="' + pick[1] + '"]');
     else await click('[data-do="' + pick[0] + '"]');
@@ -254,14 +273,28 @@ const LINT = () => {
   const fresh = async () => { await page.goto('file://' + path.resolve(dir, 'index.html') + '?manual=1&scene=play&seed=' + seed); await advanceOpening(page); await step(40); await G(() => { window.game.state.raw.beats = ['family1', 'family2', 'sign1', 'sign2', 'landlord1', 'landlord2']; }); }; // 일부러 만든 화면에서는 꿈의 장면 창이 끼어들지 않게 본 것으로 해 둔다 (장면 창은 J 에서 따로 본다)
   await fresh();
   await G(() => { const S = window.game.state.raw; S.day = 2; S.cash = 40000; S.quest = 2; window.game.render(); }); await step(10); await shot('40_roadmap_board_next'); // 찜질방 옮기기 버튼이 켜진 로드맵 판
-  if (!(await G(() => !!document.querySelector('#board .rung.next [data-do="move"]') && !!document.querySelector('#quest [data-do="move"]')))) forced.push('로드맵 판 · 상태창에 찜질방 옮기기 버튼이 없음');
+  await click('#quest-route'); await shot('40b_quest_route');
+  if (!(await G(() => document.activeElement.matches('#board .rung.next [data-do="move"]') && window.game.state.tier === 0))) forced.push('찜질방 화살표가 입주 전에 로드맵 옮기기 버튼을 짚지 않음');
   if (await G(() => !!document.querySelector('#hud .wk'))) forced.push('고정비가 없는데(고시원 전) 위쪽 띠에 일곱 칸 띠가 보임 — "7일 기한"으로 읽힘');
   { const r = await G(() => ({ n: document.querySelectorAll('#board .rung').length, far: document.querySelectorAll('#board .rung.far').length, names: [...document.querySelectorAll('#board .rung .nm')].map(e => e.textContent), vals: document.querySelector('#board .ladder').textContent }));
     if (r.n !== 10 || r.names[9] !== '서울역의 전설' || r.names.slice(2, 9).join() !== '고시원,원룸,전세,아파트,주택,별장,호텔' || r.far < 7) forced.push('로드맵 판이 열 단계(먼 단계는 흐리게)가 아님: ' + JSON.stringify(r).slice(0, 200));
     const C = await G(() => { const c = window.CONFIG, n = window.Rules.num; return [n(c.price_apt.value), n(c.price_hotel.value), n(c.top_worth.value), '예치금 ' + n(c.gosiwon_dep.value), '보증금 ' + n(c.oneroom_dep.value), '보증금 ' + n(c.jeonse_dep.value)]; });
     for (const v of C.concat(['가게', '재벌'])) if (r.vals.indexOf(v) < 0) forced.push('로드맵 판에 ' + v + '이(가) 안 보임'); } // 값의 사다리 · 고시원 예치금 · 원룸 보증금(2026-11-19 보증금 부활) · 전세 보증금(2026-11-25 새 사다리)
   await G(qi => { const S = window.game.state.raw, R = window.Rules; S.tier = 1; S.quest = qi; S.cash = 120000; S.day = 6; window.game.render(); }, await QI('address')); await step(10); await shot('41_roadmap_board_short'); // 고시원 예치금에 못 미침: 이유 · 막대
-  if (!(await G(() => { const b = document.querySelector('#quest [data-do="why"]'); return !!b && /모자랍니다/.test(b.dataset.arg); }))) forced.push('상태창의 옮기기 버튼이 못 할 때 이유(moveInfo.why)를 안 줌');
+  await click('#quest-route');
+  if (!(await G(() => /모자랍니다/.test(document.querySelector('#toasts .toast.deny:last-child')?.textContent || '')))) forced.push('상태창의 옮기기 화살표가 잠금 이유(moveInfo.why)를 안 줌');
+  // 가게로 가는 빠른 이동("든든하게 먹어라"): 두 번 눌러도 판은 그대로이고 살 수 있는 먹을 것을 짚는다 · 한 푼도 없으면 꺼진 칸을 짚지 않고 까닭 · 종목 상세를 보던 중의 주식 퀘스트는 장 보기의 종목 줄을 짚는다
+  { const ms = () => G(() => { const { cash, hp, slot, raw } = window.game.state; return String([cash, hp, slot, raw.stats.meals || 0, window.game.state.modal]); });
+    await G(qi => { const S = window.game.state.raw; S.quest = qi; window.game.render(); window.game.step(30); for (const o of [...document.getElementById('toasts').children]) o.remove(); }, await QI('meal'));
+    const b0 = await ms(); await click('#quest-route'); await step(10); await click('#quest-route'); await step(10); await shot('41c_quest_route_shop');
+    if (b0 !== await ms() || !(await G(() => !!document.querySelector('#quest .q-prog > #quest-route[aria-current="location"]') && document.activeElement.matches('#board .food:not(.off)')))) forced.push('가게로 가는 빠른 이동: 두 번 눌러 판이 바뀌었거나, 살 수 있는 먹을 것을 짚지 않음');
+    await G(() => { const S = window.game.state.raw; S.cash = 1000; window.game.run('tab', 'road'); window.game.render(); window.game.step(30); for (const o of [...document.getElementById('toasts').children]) o.remove(); });
+    await click('#quest-route'); await step(5);
+    if (!(await G(() => /모자랍니다/.test(document.querySelector('#toasts .toast.deny:last-child')?.textContent || '') && !document.activeElement.matches('.food') && /로드맵/.test((document.querySelector('#board .tabs .on') || {}).textContent || '')))) forced.push('사 먹을 돈이 없을 때의 빠른 이동: 까닭을 알리지 않거나 꺼진 칸을 짚음');
+    await G(qi => { const g = window.game, S = g.state.raw; S.cash = 120000; S.quest = qi; g.run('sel', 'daejang'); g.render(); g.step(30); }, await QI('first_stock'));
+    await click('#quest-route'); await step(5);
+    if (!(await G(() => document.activeElement.matches('#board .mlist .arow') && !!document.querySelector('#quest-route[aria-current="location"]')))) forced.push('종목 상세를 보던 중의 주식 퀘스트 빠른 이동: 장 보기의 종목 줄을 짚지 않음');
+    await G(qi => { const g = window.game, S = g.state.raw; S.quest = qi; g.run('tab', 'road'); g.render(); g.step(30); for (const o of [...document.getElementById('toasts').children]) o.remove(); }, await QI('address')); await step(5); }
   if (!(await G(() => { const e = document.querySelector('#board .rung.next'); return /예치금 500,000/.test(e.textContent) && /돌려받는/.test([...e.querySelectorAll('[title]')].map(q => q.title).join()) && /380,000 더/.test(e.textContent); }))) forced.push('로드맵 고시원 칸에 예치금 · "돌려받는 돈"(설명) · 모자란 만큼이 없음');
   await G(() => window.game.run('roadmap')); await step(20);
   if (!(await G(() => /돌려받는 돈/.test(document.querySelector('#veil .road-note').textContent) && /예치금 500,000/.test(document.querySelector('#veil .rung.next').textContent) && /보증금 7,000,000/.test(document.querySelector('#veil .ladder').textContent) && /더 사기/.test(document.querySelector('#veil .ladder').textContent) && /살던 집을 둔 채 더 삽니다/.test(document.querySelector('#veil .road-note').textContent)))) forced.push('로드맵 창에 "보증금은 돌려받는 돈" 머리글 · 고시원 예치금 · 전세 보증금 · 별장 · 호텔의 "더 사기"가 안 보임');
@@ -292,10 +325,9 @@ const LINT = () => {
       const last = await tipOf(); if (!last.t || last.t === tip.t) forced.push('차트 위에서 마우스를 옮겼는데 값 딱지가 따라오지 않음: ' + tip.t + ' → ' + last.t);
       await page.mouse.move(20, 20); await step(2);
       const gone = await tipOf(); if (gone.t || gone.mark) forced.push('차트에서 마우스를 뗐는데 값 딱지가 남음: ' + JSON.stringify(gone));
-      await page.mouse.click(bx.x + bx.width * 0.4, bx.y + bx.height * 0.5); await step(2); const c0 = await tipOf(), page0 = await G(() => (document.querySelector('#today .jpg b') || {}).textContent || '');
-      await page.keyboard.press('ArrowRight'); await step(2); const c1 = await tipOf(), page1 = await G(() => (document.querySelector('#today .jpg b') || {}).textContent || '');
+      await page.mouse.click(bx.x + bx.width * 0.4, bx.y + bx.height * 0.5); await step(2); const c0 = await tipOf();
+      await page.keyboard.press('ArrowRight'); await step(2); const c1 = await tipOf();
       if (!c0.t || !c1.t || c0.t === c1.t) forced.push('차트를 누른 뒤 → 로 다음 칸의 값이 안 보임: ' + c0.t + ' → ' + c1.t);
-      if (page0 !== page1) forced.push('차트에서 → 를 눌렀는데 알바 카드가 넘어감: ' + page0 + ' → ' + page1);
       await G(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); await page.mouse.move(20, 20); await step(2); }
     const d0 = await G(() => { const g = window.game, S = g.state.raw, R = window.Rules, q = id => document.querySelector('#board [data-do="qty"][data-arg="' + id + '"]'); return { qty: (document.getElementById('qty') || {}).value, steps: ['-10', '-1', '+1', '+10', 'q25', 'q50', 'max', 'all'].filter(id => !!q(id)).length, chart: !!document.getElementById('chart'), max: R.maxUnits(S, 'daejang'), buy: !!document.querySelector('#board [data-do="buyq"]'), sell: !!document.querySelector('#board [data-do="sellq"]') }; });
     if (d0.qty !== '1' || d0.steps !== 8 || !d0.chart || !d0.buy || !d0.sell || !(d0.max > 100)) forced.push('종목 상세에 차트 · 수량 고르기(여덟 버튼 + 적는 칸) · 사기 · 팔기가 없음: ' + JSON.stringify(d0));
@@ -321,13 +353,13 @@ const LINT = () => {
   await G(() => { const S = window.game.state.raw; S.day = 17; window.game.render(); }); await step(10);
   if (await G(() => document.querySelectorAll('#quest .note.bill').length)) forced.push('고정비 이틀 전인데 알림이 뜸');
   await G(() => { const S = window.game.state.raw; S.cash = 90000000; window.game.render(); }); await step(60); await shot('43_house_button'); await hudCheck('전세로 옮기기');
-  if (!(await G(() => !!document.querySelector('#hud [data-do="move"][data-arg="4"]') && !!document.querySelector('#quest [data-do="move"]')))) forced.push('현금이 전세 보증금을 넘었는데 위쪽 띠 · 상태창에 옮기기 버튼이 없음');
+  if (!(await G(() => !!document.querySelector('#hud [data-do="move"][data-arg="4"]') && document.getElementById('quest-route')?.title.includes('전세 입주')))) forced.push('현금이 전세 보증금을 넘었는데 위쪽 띠의 옮기기 버튼 · 상태창의 빠른 이동(전세 입주)이 없음');
   await G(() => window.game.run('roadmap')); await step(20); await shot('44_roadmap_modal_late');
   if (!(await G(() => !!document.querySelector('#veil .rung [data-do="move"]') && document.querySelectorAll('#veil .rung').length === 10))) forced.push('로드맵 창에 열 단계 · 전세로 옮기기 버튼이 없음');
   await G(() => window.game.press('Space')); await step(20);
   // 전세에 살면 다음은 "사는" 것: 위쪽 띠 · 상태창 · 로드맵 창에 "아파트 사기"
   await G(qi => { const S = window.game.state.raw; window.__live(S, 4, { quest: qi, arrears: 0, missed: 0, cash: 90000000 }); window.game.render(); }, await QI('apt')); await step(60); await shot('43b_apt_button'); await hudCheck('아파트 사기');
-  if (!(await G(() => /아파트 사기/.test((document.querySelector('#hud [data-do="house"]') || {}).textContent || '') && !!document.querySelector('#quest [data-do="house"]')))) forced.push('전세에서 아파트를 살 만한 현금인데 위쪽 띠 · 상태창에 "아파트 사기" 버튼이 없음');
+  if (!(await G(() => /아파트 사기/.test((document.querySelector('#hud [data-do="house"]') || {}).textContent || '') && document.getElementById('quest-route')?.title.includes('아파트 사기')))) forced.push('전세에서 아파트를 살 만한 현금인데 위쪽 띠의 "아파트 사기" 버튼 · 상태창의 빠른 이동(아파트 사기)이 없음');
   await G(() => window.game.run('roadmap')); await step(20); await shot('44b_roadmap_modal_apt');
   if (!(await G(() => !!document.querySelector('#veil .rung.next [data-do="house"]') && /지금 사는 곳/.test(document.querySelector('#veil .rung.here').textContent)))) forced.push('전세의 로드맵 창에 "지금 사는 곳" · 아파트 사기 버튼이 없음');
   await G(() => window.game.press('Space')); await step(20);
@@ -452,7 +484,7 @@ const LINT = () => {
   await closeAll();
   await step(10); await shot('56_auto_cards');
   // 아파트에서는 알바가 일곱: 전단지는 앞쪽 넷에 있다 (◀ 로 넘긴 뒤 본다)
-  { const c = await G(() => { window.game.run('jpage', '-1'); const R = window.Rules, S = window.game.state.raw, a = R.acts(S); return { biz: S.biz, pay: R.num(a.find(x => x.id === 'flyer').pay), base: R.num(Math.round(90000 * Math.pow(5, 2) / 1000) * 1000), card: document.querySelector('#today [data-arg="flyer"] .pay').textContent, rest: (document.querySelector('#today [data-do="rest"] .auto') || {}).textContent || '', study: (document.querySelector('#today [data-do="study"] .auto') || {}).textContent || '', auto: R.num(a.find(x => x.kind === 'rest').auto) }; });
+  { const c = await G(() => { document.getElementById('job-rail').scrollLeft = 0; const R = window.Rules, S = window.game.state.raw, a = R.acts(S); return { biz: S.biz, pay: R.num(a.find(x => x.id === 'flyer').pay), base: R.num(Math.round(90000 * Math.pow(5, 2) / 1000) * 1000), card: document.querySelector('#today [data-arg="flyer"] .pay').textContent, rest: (document.querySelector('#today [data-do="rest"] .auto') || {}).textContent || '', study: (document.querySelector('#today [data-do="study"] .auto') || {}).textContent || '', auto: R.num(a.find(x => x.kind === 'rest').auto) }; });
     if (c.biz !== 2 || c.card !== c.pay || c.pay !== c.base) forced.push('법인 뒤 전단지 카드 일당이 ×25 가 아님: ' + JSON.stringify(c));
     if (!/쉬어도/.test(c.rest) || c.rest.indexOf(c.auto) < 0 || c.study.indexOf(c.auto) < 0) forced.push('쉬기 · 공부 카드에 "쉬어도 +자동 수입"이 없음: ' + JSON.stringify(c)); }
   // 자동 수입: 쉬면 사업 매출이 들어오고 떠오른다
@@ -535,7 +567,7 @@ const LINT = () => {
   await step(60); await closeAll(); await shot('61_hotel_goal_long'); await hudCheck('호텔 · 긴 숫자 (선언 전)');
   if (await G(() => !!document.querySelector('#hud [data-do="top"]'))) forced.push('순자산이 기준 아래인데 선언 버튼이 뜸');
   await G(() => { const S = window.game.state.raw; S.cash = 34999999999; window.game.render(); }); await step(60); await shot('62_hotel_declare'); await hudCheck('호텔 · 가장 긴 숫자');
-  { const h = await G(() => ({ hud: !!document.querySelector('#hud [data-do="top"]'), quest: !!document.querySelector('#quest [data-do="top"]'), over: document.getElementById('hud').scrollWidth - document.getElementById('hud').clientWidth, cash: document.getElementById('cash').textContent }));
+  { const h = await G(() => ({ hud: !!document.querySelector('#hud [data-do="top"]'), quest: document.getElementById('quest-route')?.title.includes(window.Rules.TOP_NAME + ' 선언'), over: document.getElementById('hud').scrollWidth - document.getElementById('hud').clientWidth, cash: document.getElementById('cash').textContent }));
     if (!h.hud || !h.quest) forced.push('호텔에서 순자산이 기준을 넘었는데 위쪽 띠 · 상태창에 선언 버튼이 없음: ' + JSON.stringify(h));
     if (h.over > 0 || h.cash !== '34,999,999,999원') forced.push('가장 긴 숫자에서 위쪽 띠가 넘침: ' + JSON.stringify(h)); }
   await G(() => window.game.run('roadmap')); await step(20); await shot('63_roadmap_10_hotel');
@@ -807,28 +839,34 @@ const LINT = () => {
       if (!(b.rent > 0 && b.div > 0 && b.inDays === 0) || !(n.cl > 0) || n.missed !== 0 || n.credit !== 655 || !(n.re >= 2)) forced.push('일요일 정산: 자동 대출(연체 아님) · 신용 +15 · 시세 기록이 다름: ' + JSON.stringify({ b, n }));
       await key('Space', 40); await closeAll(); }
   }
-  // L. 2026-11-21 피드백으로 생긴 화면을 실제 버튼으로: 알바 넘기기(◀ ▶ · ← → · 숫자 키) · 새 알바 한 판(카페: Space 로 붓고 멈추기) · 세상 사건(예보 칩 → 브리핑 → 닥친 아침의 급보 창 → 못 하는 알바)
+  // L. 알바 줄(가로 스크롤 · 쉬기 · 공부는 고정) · 새 알바 한 판(카페: Space 로 붓고 멈추기) · 세상 사건(예보 칩 → 브리핑 → 닥친 아침의 급보 창 → 못 하는 알바) · 계절 배지
   //    · 종목 세 줄 칸에서 ETF 사기 · 코인 고르기(멍멍코인으로 열고 정리) · 은행의 신용 다섯 항목 → 신용 보고서
   {
     const veil = () => G(() => ({ modal: window.game.state.modal, t: (document.querySelector('#veil .win') || {}).textContent || '' }));
     const key = async (k, n) => { await G(k => window.game.press(k), k); await step(n || 20); };
-    const names = () => G(() => ({ cards: [...document.querySelectorAll('#today .card .nm')].map(e => e.textContent), pager: (document.querySelector('#today .jpg b') || {}).textContent || '', left: !!(document.querySelector('#today [data-do="jpage"][data-arg="-1"]') || {}).disabled, right: !!(document.querySelector('#today [data-do="jpage"][data-arg="1"]') || {}).disabled }));
+    const rail = () => G(() => {
+      const e = document.getElementById('job-rail');
+      return { jobs: [...e.querySelectorAll('.nm')].map(el => el.textContent), fixed: [...document.querySelectorAll('.action-fixed .nm')].map(el => el.textContent),
+        left: e.scrollLeft, max: e.scrollWidth - e.clientWidth, keys: [...document.querySelectorAll('#today .card > .key')].map(el => el.textContent) };
+    });
     await fresh();
     await G(() => { const g = window.game, S = g.state.raw; window.CONFIG.event_p.value = 0; window.CONFIG.world_p.value = 0; // 이 구획은 정해 둔 사건만 본다
       window.__live(S, 4, { addr: 1, credit: 640, cash: 30000000, hp: 100, day: 9, movedDay: 2, slot: 0, quest: 99, offer: null, picks: 0, event: null, xp: 0, inten: {}, briefDay: 9 }); S.market.world = []; S.market.news = []; S.market.hints = []; // 전세(4단계): 일 여섯 · 종목 열하나 · 코인 둘
       Object.assign(g.meta.seen, { stock: 1, coin: 1, cafe: 1 }); g.render(); });
     await closeAll(); await step(10);
-    // 1. 알바 넘기기: 전세면 알바가 여섯 — 처음에는 새로 열린 일부터 넷
-    { let n = await names(); await shot('91_jobs_page');
-      if (n.cards.join() !== '편의점,배달,카페,과외,쉬기,공부' || n.pager !== '일 3~6 / 6' || n.left || !n.right) forced.push('전세의 오늘 칸: 새로 열린 일부터 넷(편의점 · 배달 · 카페 · 과외) + 쉬기 · 공부, 머리줄에 "일 3~6 / 6"이어야 함: ' + JSON.stringify(n));
-      await click('#today [data-do="jpage"][data-arg="-1"]'); await step(5); n = await names(); await shot('91b_jobs_page_old');
-      if (n.cards.join() !== '전단지,상하차,편의점,배달,쉬기,공부' || n.pager !== '일 1~4 / 6' || !n.left || n.right) forced.push('◀ 를 누르면 앞의 일 넷(전단지 · 상하차 · 편의점 · 배달)이 보여야 함: ' + JSON.stringify(n));
-      await key('ArrowRight', 5); n = await names(); if (n.cards[3] !== '과외') forced.push('→ 키로 뒤의 일로 넘어가지 않음: ' + JSON.stringify(n));
+    // 1. 전세의 알바 여섯과 고정 행동(쉬기 · 공부). 처음에는 새로 열린 일을 보여 주고 갱신 뒤에도 고른 위치가 남는다.
+    { const n = await rail(); await shot('91_jobs_rail_end');
+      if (n.jobs.join() !== '전단지,상하차,편의점,배달,카페,과외' || n.fixed.join() !== '쉬기,공부' || n.left !== n.max || n.max <= 0 || n.keys.join() !== '5,6') forced.push('전세의 긴 알바 줄과 고정 행동(5·6) 또는 처음 표시할 스크롤 위치가 다름: ' + JSON.stringify(n));
+      await G(() => { document.getElementById('job-rail').scrollLeft = 0; window.game.render(); }); await shot('91b_jobs_rail_start');
+      if ((await rail()).left !== 0) forced.push('다시 그리면 앞의 알바를 보던 위치를 잃음');
+      await page.keyboard.press('Digit3'); await step(5);
+      if ((await st()).modal) forced.push('긴 목록에서 알바 번호를 누르면 미리보기가 열림');
       const cafe = await G(() => { const c = document.querySelector('#today .card[data-arg="cafe"]'); return { tag: (c.querySelector('.tag.mod') || {}).textContent || '', pay: c.querySelector('.pay').textContent, want: window.Rules.num(window.Rules.acts(window.game.state.raw).find(a => a.id === 'cafe').pay) }; });
       if (cafe.tag !== '+15%' || cafe.pay !== cafe.want) forced.push('오전의 카페 카드에 "+15%" 딱지와 그만큼 오른 일당이 없음: ' + JSON.stringify(cafe)); }
-    // 2. 숫자 키 3 = 지금 보이는 셋째 카드(카페) → 시작 전 화면 → 진짜 한 판을 손으로(Space 로 붓고 멈추기)
-    { await key('Digit3', 20); let v = await G(() => ({ modal: window.game.state.modal, pre: window.game.state.pre, title: (document.querySelector('.mg-head b') || {}).textContent || '', how: (document.querySelector('.mg-how') || {}).textContent || '' })); await step(120); await shot('92_cafe_pre');
-      if (v.modal !== 'mg' || !v.pre || v.title !== '카페 음료' || !/Space 로 붓기 시작/.test(v.how)) forced.push('숫자 키 3 으로 셋째 카드(카페)의 시작 전 화면이 안 열림: ' + JSON.stringify(v));
+    // 2. 카페 카드에 키보드 초점을 두고 미리보기 → 진짜 한 판을 손으로(Space 로 붓고 멈추기)
+    { await page.locator('[data-act="cafe"] .card-main').focus(); await page.keyboard.press('Enter'); await step(20);
+      let v = await G(() => ({ modal: window.game.state.modal, pre: window.game.state.pre, title: (document.querySelector('.mg-head b') || {}).textContent || '', how: (document.querySelector('.mg-how') || {}).textContent || '' })); await step(120); await shot('92_cafe_pre');
+      if (v.modal !== 'mg' || !v.pre || v.title !== '카페 음료' || !/Space 로 붓기 시작/.test(v.how)) forced.push('카페 카드에서 Enter로 시작 전 화면이 안 열림: ' + JSON.stringify(v));
       const c0 = await G(() => window.game.state.raw.cash);
       await key('Space', 4);
       const r = await G(() => { const g = window.game, hand = window.Minigames._hand('cafe', null, () => 0.5); let n = 0, shotAt = 0; for (let f = 0; f < 1500 && g.mg && !g.mg.done; f++) { const c = hand(g.mg._state, 1 / 60); if (c) { g.press(c); n++; } g.step(1); } return { done: !!(g.mg && g.mg.done), score: g.mg && g.mg.result ? g.mg.result.score : -1, detail: g.mg && g.mg.result ? g.mg.result.detail : '', presses: n }; });
@@ -843,9 +881,14 @@ const LINT = () => {
       let h = await G(() => [...document.querySelectorAll('#today .zh .wchip:not(.brf)')].map(e => e.textContent + '|' + e.title)); await shot('93_forecast_chip');
       if (h.length !== 1 || !/^내일태풍\|내일 예보: 태풍 \(열에 일곱 번쯤 맞음\) — 야외 알바 불가/.test(h[0])) forced.push('오늘 칸 머리줄에 "내일 태풍" 예보 칩(맞을 확률 · 무엇이 달라지는지)이 없음: ' + JSON.stringify(h));
       await click('#today .zh .wchip.next'); await step(20);
-      const nw = await G(() => ({ modal: window.game.state.modal, h3: (document.querySelector('#veil .win h3') || {}).textContent || '', todo: [...document.querySelectorAll('#veil .crows > div')].map(e => e.textContent) })); await shot('93b_news_forecast');
-      if (nw.modal !== 'brief' || !nw.todo.some(t => /내일 예보 태풍.*야외 알바 불가/.test(t)) || !/가을/.test(nw.h3)) forced.push('예보 칩을 누르면 브리핑이 열리고 "내일 예보 태풍" 한 줄 · 계절이 보여야 함: ' + JSON.stringify(nw));
+      const nw = await G(() => ({ modal: window.game.state.modal, h3: (document.querySelector('#veil .win h3') || {}).textContent || '', todo: [...document.querySelectorAll('#veil .crows > div')].map(e => e.textContent), season: document.getElementById('season-badge').textContent, hidden: document.getElementById('season-details').hidden })); await shot('93b_news_forecast');
+      if (nw.modal !== 'brief' || !nw.todo.some(t => /내일 예보 태풍.*야외 알바 불가/.test(t)) || !/가을/.test(nw.h3) || nw.season !== '가을' || !nw.hidden) forced.push('예보 칩을 누르면 브리핑이 열리고 "내일 예보 태풍" 한 줄 · 계절이 보여야 하고, 계절 배지는 날짜 옆에만 있어야 함: ' + JSON.stringify(nw));
       await key('Space', 20);
+      await click('#season-badge'); await shot('93c_season_badge');
+      const season = await G(() => ({ open: document.getElementById('season-badge').getAttribute('aria-expanded'), details: document.getElementById('season-details').textContent }));
+      if (season.open !== 'true' || season.details !== '겨울까지 6일 · 15일째 시작') forced.push('9일째의 계절 배지가 겨울 전환 날짜를 열어야 함: ' + JSON.stringify(season));
+      await page.keyboard.press('Escape');
+      if (!(await G(() => document.getElementById('season-details').hidden && document.activeElement.id === 'season-badge'))) forced.push('Esc가 계절 배지를 닫고 초점을 돌려줘야 함');
       await G(() => { const g = window.game; g.run('rest'); g.step(30); g.run('rest'); g.step(30); }); await closeAll(); await click('[data-do="endday"]'); await step(20); if ((await st()).modal === 'confirm') await key('Enter', 30);
       await step(120); await key('Space', 40);
       let v = await veil(); await step(20); await shot('94_world_typhoon');
@@ -854,7 +897,7 @@ const LINT = () => {
       v = await veil(); await shot('94a_brief_after_world');
       if (v.modal !== 'brief' || !/태풍 — /.test(v.t)) forced.push('급보 창을 닫으면 아침 브리핑(오늘 할 일에 태풍 한 줄)이 이어져야 함: ' + JSON.stringify(v).slice(0, 300));
       await closeAll(); await click('#board .tabs [data-arg="road"]'); await step(5);
-      await click('#today [data-do="jpage"][data-arg="-1"]'); await step(5);
+      await G(() => { document.getElementById('job-rail').scrollLeft = 0; }); await step(5);
       const b = await G(() => { const f = document.querySelector('#today .card[data-arg="전단지"], #today .card.banned'), all = [...document.querySelectorAll('#today .card.banned')].map(c => c.querySelector('.nm').textContent + ':' + c.querySelector('.lack').textContent); if (f) f.click(); window.game.step(5); return { banned: all, toast: document.getElementById('toasts').textContent, chip: [...document.querySelectorAll('#today .zh .wchip:not(.brf)')].map(e => e.textContent), flyer: window.Rules.acts(window.game.state.raw).find(a => a.id === 'flyer').banned }; }); await shot('94b_typhoon_cards');
       if (b.banned.join() !== '전단지:태풍,배달:태풍' || !b.flyer || !/태풍 — 오늘은 밖에서 일할 수 없습니다/.test(b.toast) || b.chip.join() !== '태풍') forced.push('태풍 날: 전단지 · 배달 카드가 꺼지고("태풍") 누르면 까닭이 뜨고, 머리줄에 "태풍" 칩이 있어야 함: ' + JSON.stringify(b));
       await G(() => { const S = window.game.state.raw; S.market.world = []; window.game.render(); }); }
@@ -889,6 +932,56 @@ const LINT = () => {
       await key('Space', 20); if ((await st()).modal) forced.push('신용 보고서가 Space 로 안 닫힘'); }
     await G(() => { window.CONFIG.event_p.value = 0.5; window.CONFIG.world_p.value = 0.2; });
   }
+  // M. 일지: 읽기 초점 · 바깥 누름 한 번으로 닫기 · 다음 누름부터 원래 행동
+  await fresh();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await G(() => {
+    const g = window.game, s = g.state.raw;
+    window.__live(s, 4, { day: 9, slot: 3, addr: 1, cash: 30000000, quest: 99 }); // 전세(4단계): 다담아ETF 가 보인다
+    s.hold.etf = { units: 2, cost: 2 * s.market.px.etf, min: 2 };
+    s.log = Array.from({ length: 43 }, (_, i) => ({ day: 9, text: '기록 ' + i + '\n두 번째 줄', tone: 'good' }));
+    g.render(); g.run('sel', 'etf'); g.step(40);
+  });
+  const journal = () => G(() => {
+    const panel = document.getElementById('journal-panel'), list = document.getElementById('journal-list');
+    const button = document.getElementById('journal-key'), s = window.game.state;
+    const r = panel.getBoundingClientRect(), b = button.getBoundingClientRect();
+    return { hidden: panel.hidden, expanded: button.getAttribute('aria-expanded'),
+      buttons: panel.querySelectorAll('button').length, focus: document.activeElement.id, scroll: list.scrollTop,
+      count: list.querySelectorAll('.journal-entry').length, first: list.querySelector('.journal-entry')?.textContent,
+      underHud: r.top >= document.getElementById('hud').getBoundingClientRect().bottom && r.bottom < document.getElementById('board').getBoundingClientRect().top,
+      tipAligned: Math.abs(r.left + panel.clientLeft + parseFloat(getComputedStyle(panel, '::before').left) - (b.left + b.right) / 2) < 1,
+      owned: s.raw.hold.etf?.units || 0, cash: s.cash, day: s.day, slot: s.slot, modal: s.modal };
+  });
+  const notebook = '#journal-key', sale = '[data-do="sellq"]', endDay = '[data-do="endday"]';
+  await click(notebook); await shot('97_journal');
+  const opened = await journal();
+  if (opened.hidden || opened.expanded !== 'true' || opened.buttons || opened.focus !== 'journal-list' ||
+      opened.count !== 40 || opened.first !== '기록 42\n두 번째 줄') forced.push('일지 열기: 읽기 초점 · 최근 기록 40건 · 줄바꿈이 필요함');
+  if (!opened.underHud || !opened.tipAligned) forced.push('일지는 공책을 가리키며 HUD 아래와 판 위 사이에 놓여야 함');
+  await page.keyboard.press('PageDown');
+  try { await page.waitForFunction(() => document.getElementById('journal-list').scrollTop > 0, null, { timeout: 1000 }); }
+  catch { forced.push('일지 목록에서 PageDown으로 스크롤되지 않음'); }
+  await click('#journal-list');
+  if ((await journal()).hidden) forced.push('일지 안쪽을 눌렀는데 닫힘');
+  await page.keyboard.press('Escape');
+  const escaped = await journal();
+  if (!escaped.hidden || escaped.expanded !== 'false' || escaped.focus !== 'journal-key') forced.push('Esc로 일지를 닫고 공책으로 초점을 돌려야 함');
+  await page.keyboard.press('Enter'); await click(notebook);
+  if (!(await journal()).hidden) forced.push('공책을 다시 눌렀는데 일지가 닫히지 않음');
+  await click(notebook); await page.mouse.click(5, 5);
+  if (!(await journal()).hidden) forced.push('무대 밖 여백을 눌렀는데 일지가 닫히지 않음');
+  await click(notebook); await click(sale);
+  const dismissed = await journal();
+  if (!dismissed.hidden || dismissed.owned !== opened.owned || dismissed.cash !== opened.cash) forced.push('팔기 첫 클릭은 일지만 닫아야 함');
+  await click(sale);
+  if ((await journal()).owned !== opened.owned - 1) forced.push('일지가 닫힌 뒤 팔기가 작동하지 않음');
+  await click(notebook); await click(endDay);
+  const beforeNight = await journal();
+  if (!beforeNight.hidden || beforeNight.modal || beforeNight.day !== opened.day || beforeNight.slot !== opened.slot) forced.push('하루 마치기 첫 클릭은 일지만 닫아야 함');
+  await click(endDay);
+  if ((await journal()).modal !== 'night') forced.push('일지가 닫힌 뒤 정산이 열리지 않음');
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('file://' + path.resolve(dir, 'index.html') + '?manual=1&scene=figures'); await page.screenshot({ path: path.join(out, 'figures.png') });
   const zones = await G(() => document.querySelectorAll('[data-zone]').length);
   forced.unshift(...forcedMain);
